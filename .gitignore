@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.env
+.idea/
+.vscode/
+*.log
+.DS_Store
+*.xlsx
+*.csv
+
+# Vector DB / data
+data/chroma/
+data/uploads/
