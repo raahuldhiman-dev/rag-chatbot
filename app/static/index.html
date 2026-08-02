@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RAG Chatbot</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">RAG</span>
+      <div>
+        <h1>RAG Chatbot</h1>
+        <p class="tagline">Ask questions over your documents</p>
+      </div>
+    </div>
+    <div id="status" class="status">
+      <span class="dot"></span>
+      <span id="statusText">connecting…</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Documents</h2>
+          <label class="upload-btn" for="fileInput">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+              <path d="M8 1a.5.5 0 0 1 .5.5v9.793l3.146-3.147a.5.5 0 0 1 .708.708l-4 4a.5.5 0 0 1-.708 0l-4-4a.5.5 0 0 1 .708-.708L7.5 11.293V1.5A.5.5 0 0 1 8 1z"/>
+            </svg>
+            Upload
+          </label>
+          <input id="fileInput" type="file" accept=".pdf,.txt,.md" hidden />
+        </div>
+        <ul id="docList" class="doc-list">
+          <li class="empty">No documents yet.</li>
+        </ul>
+      </section>
+    </aside>
+
+    <section class="chat-panel">
+      <div id="messages" class="messages" aria-live="polite">
+        <div class="message bot">
+          <div class="bubble">Hello! Upload a PDF, TXT, or Markdown file, then ask me anything about it.</div>
+        </div>
+      </div>
+
+      <form id="composer" class="composer">
+        <textarea id="question" rows="1" placeholder="Ask about your documents…" required></textarea>
+        <button type="submit" id="sendBtn">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path d="M1.5 8a.5.5 0 0 1 .5-.5h10.793L8.146 3.354a.5.5 0 1 1 .708-.708l5 5a.5.5 0 0 1 0 .708l-5 5a.5.5 0 0 1-.708-.708L12.793 8.5H2a.5.5 0 0 1-.5-.5z"/>
+          </svg>
+          Send
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
