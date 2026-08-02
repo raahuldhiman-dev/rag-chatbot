@@ -29,6 +29,14 @@ fi
 
 cd "$APP_DIR"
 
+# 0) If the deployed dir is a git checkout, pull latest so code and this
+#    script always match the repo (makes deploy self-healing).
+if [ -d "$APP_DIR/.git" ]; then
+  echo "==> Pulling latest code"
+  (cd "$APP_DIR" && git pull --ff-only) \
+    || echo "WARNING: git pull failed; continuing with current files." >&2
+fi
+
 echo "==> Deploying to $APP_DIR"
 
 # --- venv + dependencies -----------------------------------------------------
