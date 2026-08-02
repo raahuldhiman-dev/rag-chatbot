@@ -84,7 +84,19 @@ if [ ! -f .env ]; then
   cp .env.example .env
 fi
 
-# 5) Restart the app service (see deploy/rag-chat.service).
+# 5) Pre-warm the local embedding model so the first upload does not stall
+# (and does not fail) on a ~80 MB one-time download from Hugging Face.
+# Only needed when there is no service-level OPENAI_API_KEY to embed with.
+if [ -x "$VENV_PY" ] && ! grep -q '^OPENAI_API_KEY=.' .env 2>/dev/null; then
+  if [ ! -d "$HOME/.cache/chroma/onnx_models" ]; then
+    echo "==> Pre-warming local embedding model (one-time download)"
+    "$VENV_PY" -c "from chromadb.utils.embedding_functions import DefaultEmbeddingFunction; DefaultEmbeddingFunction()(['prewarm'])" \
+      && echo "==> Embedding model ready" \
+      || echo "WARNING: could not pre-warm embedder model; first upload may download it." >&2
+  fi
+fi
+
+# 6) Restart the app service (see deploy/rag-chat.service).
 # Plesk deploy actions run as the site user, who may lack systemd rights.
 if systemctl list-unit-files rag-chat.service >/dev/null 2>&1; then
   if systemctl restart rag-chat >/dev/null 2>&1; then
