@@ -1,9 +1,26 @@
-"""RAG chatbot API entrypoint."""
-from fastapi import FastAPI
+import os
 
-app = FastAPI(title="RAG Chatbot")
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+from .api import chat, documents
+from .dependencies import get_llm
+
+app = FastAPI(title="RAG Chatbot", version="0.1.0")
+
+app.include_router(documents.router)
+app.include_router(chat.router)
 
 
 @app.get("/health")
-def health():
-    return {"status": "ok"}
+def health() -> dict:
+    llm = get_llm()
+    return {
+        "status": "ok",
+        "llm_configured": llm.is_configured(),
+    }
+
+
+static_dir = os.path.join(os.path.dirname(__file__), "static")
+if os.path.isdir(static_dir):
+    app.mount("/", StaticFiles(directory=static_dir, html=True), name="static")
