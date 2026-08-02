@@ -22,7 +22,27 @@ SCRIPT_DIR="$(cd "$SCRIPT_DIR" && pwd)"
 APP_DIR="${APP_DIR:-$SCRIPT_DIR}"
 PYTHON="${PYTHON:-}"
 
-if [ -z "$PYTHON" ]; then
+if [ ! -d "$APP_DIR" ]; then
+  echo "ERROR: APP_DIR '$APP_DIR' does not exist" >&2
+  exit 1
+fi
+
+cd "$APP_DIR"
+
+echo "==> Deploying to $APP_DIR"
+
+# --- venv + dependencies -----------------------------------------------------
+# Plesk's deploy action shell is chrooted/minimal and often cannot run python.
+# If the venv already exists, reuse it; otherwise try to create it, and if we
+# truly cannot (no python reachable), warn and continue so deploys don't fail.
+VENV_PY="$APP_DIR/venv/bin/python"
+VENV_PIP="$APP_DIR/venv/bin/pip"
+SKIP_PY=""
+
+if [ -x "$VENV_PY" ]; then
+  echo "==> Using existing venv"
+  PYTHON="$VENV_PY"
+elif [ -z "$PYTHON" ]; then
   for cand in \
     /usr/local/bin/python3 \
     /usr/bin/python3 \
@@ -35,31 +55,24 @@ if [ -z "$PYTHON" ]; then
       break
     fi
   done
-fi
-if [ -z "$PYTHON" ] || [ ! -x "$PYTHON" ]; then
-  echo "ERROR: python3 not found. Set PYTHON=/path/to/python3 in the Plesk deploy action, or run manually: sudo -u dhiman bash deploy.sh" >&2
-  exit 1
-fi
-
-if [ ! -d "$APP_DIR" ]; then
-  echo "ERROR: APP_DIR '$APP_DIR' does not exist" >&2
-  exit 1
+  if [ -z "$PYTHON" ]; then
+    echo "WARNING: no python3 reachable and no venv yet." >&2
+    echo "         Run once manually: sudo -u dhiman PYTHON=/usr/bin/python3 bash deploy.sh" >&2
+    SKIP_PY=1
+  fi
 fi
 
-cd "$APP_DIR"
-
-echo "==> Deploying to $APP_DIR"
-
-# 1) Python virtualenv (created once)
-if [ ! -x "$APP_DIR/venv/bin/python" ]; then
-  echo "==> Creating virtualenv"
-  "$PYTHON" -m venv venv
+if [ -z "$SKIP_PY" ]; then
+  if [ ! -x "$VENV_PY" ]; then
+    echo "==> Creating virtualenv with $PYTHON"
+    "$PYTHON" -m venv venv
+  fi
+  echo "==> Installing dependencies"
+  "$VENV_PIP" install -q -U pip
+  "$VENV_PIP" install -q -r requirements.txt
+else
+  echo "WARNING: skipping venv + pip install (see above)." >&2
 fi
-
-# 2) Dependencies (first run is slow: chromadb pulls onnxruntime)
-echo "==> Installing dependencies"
-./venv/bin/pip install -q -U pip
-./venv/bin/pip install -q -r requirements.txt
 
 # 3) Writable data dir (SQLite DB, Chroma, uploads)
 mkdir -p data
