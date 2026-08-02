@@ -1,3 +1,4 @@
+import logging
 import os
 import uuid
 
@@ -9,6 +10,8 @@ from ..core.ratelimit import upload_limiter
 from ..core.vectorstore import VectorStore
 from ..dependencies import get_current_user, get_user_vectorstore
 from ..models.schemas import DocumentSummary, UploadResponse
+
+logger = logging.getLogger("ragchat.upload")
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -59,6 +62,7 @@ async def upload_document(
             chunk_overlap=settings.chunk_overlap,
         )
     except Exception as exc:
+        logger.exception("Upload failed for %r (user %s)", filename, user.id)
         try:
             os.remove(dest)
         except OSError:

@@ -1,5 +1,6 @@
 import os
 
+import chromadb
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
@@ -8,7 +9,9 @@ from starlette.middleware.sessions import SessionMiddleware
 from .api import auth, chat, documents, sessions, settings
 from .config import settings as app_settings
 
-app = FastAPI(title="RAG Chatbot", version="1.0.0")
+APP_VERSION = "1.1.0"
+
+app = FastAPI(title="RAG Chatbot", version=APP_VERSION)
 
 app.add_middleware(
     SessionMiddleware,
@@ -50,7 +53,7 @@ app.include_router(settings.router)
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "version": "1.0.0"}
+    return {"status": "ok", "version": APP_VERSION, "chromadb": chromadb.__version__}
 
 
 static_dir = os.path.join(os.path.dirname(__file__), "static")
