@@ -30,6 +30,11 @@ class Settings(BaseSettings):
     top_k: int = 4
     max_history_turns: int = 6
 
+    # Hardening
+    llm_timeout_seconds: int = 60
+    max_question_chars: int = 4000
+    max_filename_chars: int = 255
+
     # Defaults applied to new users
     default_provider: str = "openai"
     default_temperature: float = 0.2

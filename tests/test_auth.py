@@ -11,7 +11,11 @@ def test_me_requires_auth(plain_client):
     assert plain_client.get("/auth/me").status_code == 401
 
 
-def test_login_unconfigured_provider_returns_503(plain_client):
+def test_login_unconfigured_provider_returns_503(plain_client, monkeypatch):
+    monkeypatch.setattr(settings, "google_client_id", "")
+    monkeypatch.setattr(settings, "google_client_secret", "")
+    monkeypatch.setattr(settings, "github_client_id", "")
+    monkeypatch.setattr(settings, "github_client_secret", "")
     resp = plain_client.get("/auth/login/google", follow_redirects=False)
     assert resp.status_code == 503
 

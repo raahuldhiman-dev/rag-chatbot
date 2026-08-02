@@ -55,7 +55,6 @@ def get_vectorstore(user_id: int) -> VectorStore:
     )
 
 
-@lru_cache
 def get_llm(user_id: int):
     db = SessionLocal()
     try:
@@ -73,7 +72,6 @@ def get_llm(user_id: int):
 
 def invalidate_caches(user_id: int) -> None:
     get_vectorstore.cache_clear()
-    get_llm.cache_clear()
 
 
 def get_user_vectorstore(user: User = Depends(get_current_user)) -> VectorStore:

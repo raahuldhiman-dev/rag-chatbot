@@ -1,5 +1,6 @@
 from typing import Optional
 
+from ..config import settings
 from ..core.generator import build_prompt_parts
 from ..core.vectorstore import RetrievedChunk
 from .base import LLMProvider
@@ -17,8 +18,14 @@ class GeminiProvider(LLMProvider):
         if api_key:
             try:
                 from google import genai
+                from google.genai import types
 
-                self.client = genai.Client(api_key=api_key)
+                # HttpOptions.timeout is in milliseconds; bound it so a slow
+                # call cannot block the worker indefinitely.
+                self.client = genai.Client(
+                    api_key=api_key,
+                    http_options=types.HttpOptions(timeout=settings.llm_timeout_seconds * 1000),
+                )
             except ImportError as exc:
                 self._import_error = "google-genai is not installed (pip install google-genai)"
         self.model = model

@@ -2,6 +2,7 @@ from typing import Optional
 
 from openai import OpenAI
 
+from ..config import settings
 from ..core.generator import build_prompt_parts
 from ..core.vectorstore import RetrievedChunk
 from .base import LLMProvider
@@ -11,7 +12,18 @@ class OpenAICompatibleProvider(LLMProvider):
     base_url: Optional[str] = None
 
     def __init__(self, api_key: str, model: str, temperature: float = 0.2):
-        self.client = OpenAI(api_key=api_key, base_url=self.base_url) if api_key else None
+        # Bounded timeouts + single retry keep a bad key or a slow provider from
+        # blocking the (single) worker for the SDK's default 10 minutes.
+        self.client = (
+            OpenAI(
+                api_key=api_key,
+                base_url=self.base_url,
+                timeout=settings.llm_timeout_seconds,
+                max_retries=1,
+            )
+            if api_key
+            else None
+        )
         self.model = model
         self.temperature = temperature
 

@@ -1,7 +1,9 @@
 from datetime import datetime
 from typing import Dict, List, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
+
+from ..config import settings
 
 
 class DocumentSummary(BaseModel):
@@ -26,6 +28,15 @@ class ChatSource(BaseModel):
 class ChatRequest(BaseModel):
     question: str
     session_id: Optional[str] = None
+
+    @field_validator("question")
+    @classmethod
+    def _question_not_empty(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("question must not be empty")
+        if len(value) > settings.max_question_chars:
+            raise ValueError(f"question must be at most {settings.max_question_chars} characters")
+        return value
 
 
 class ChatResponse(BaseModel):

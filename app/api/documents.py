@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from ..config import settings
 from ..core.ingestion import SUPPORTED_EXTENSIONS, ingest_file
+from ..core.ratelimit import upload_limiter
 from ..core.vectorstore import VectorStore
 from ..dependencies import get_current_user, get_user_vectorstore
 from ..models.schemas import DocumentSummary, UploadResponse
@@ -24,7 +25,14 @@ async def upload_document(
     user=Depends(get_current_user),
     store: VectorStore = Depends(get_user_vectorstore),
 ) -> UploadResponse:
+    if not upload_limiter.allow(str(user.id)):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many uploads. Please wait a moment and try again.",
+        )
+
     filename = file.filename or "upload"
+    filename = os.path.basename(filename)[: settings.max_filename_chars]
     ext = os.path.splitext(filename)[1].lower()
     if ext not in SUPPORTED_EXTENSIONS:
         raise HTTPException(
@@ -34,6 +42,8 @@ async def upload_document(
     content = await file.read()
     if len(content) > settings.max_upload_mb * 1024 * 1024:
         raise HTTPException(413, f"File too large (max {settings.max_upload_mb} MB)")
+    if not content:
+        raise HTTPException(422, "Uploaded file is empty")
 
     doc_id = uuid.uuid4().hex
     dest = os.path.join(_user_dir(user.id), f"{doc_id}{ext}")
@@ -49,8 +59,14 @@ async def upload_document(
             chunk_overlap=settings.chunk_overlap,
         )
     except Exception as exc:
-        os.remove(dest)
-        raise HTTPException(422, f"Could not process file: {exc}") from exc
+        try:
+            os.remove(dest)
+        except OSError:
+            pass
+        raise HTTPException(
+            422,
+            f"Could not process '{filename}'. Make sure it is a readable document. ({exc})",
+        ) from exc
     return UploadResponse(**result)
 
 
@@ -68,6 +84,8 @@ def delete_document(
     user=Depends(get_current_user),
     store: VectorStore = Depends(get_user_vectorstore),
 ) -> None:
+    if not doc_id or not doc_id.isalnum():
+        raise HTTPException(400, "Invalid document id")
     store.delete_document(doc_id)
     for name in os.listdir(_user_dir(user.id)):
         if name.startswith(doc_id + "."):

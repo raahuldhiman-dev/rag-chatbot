@@ -1,4 +1,21 @@
 /* ---------- API ---------- */
+async function tfetch(url, opts = {}, timeoutMs = 60000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...opts, signal: controller.signal });
+  } catch (err) {
+    if (err.name === "AbortError") {
+      const abortErr = new Error("The server is taking too long. Please try again.");
+      abortErr.status = 0;
+      throw abortErr;
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const api = {
   _err(res, msg) {
     const err = new Error(msg);
@@ -6,28 +23,28 @@ const api = {
     return err;
   },
   async me() {
-    const res = await fetch("/auth/me");
+    const res = await tfetch("/auth/me");
     if (res.status === 401) return null;
     if (!res.ok) throw this._err(res, "Could not load session");
     return res.json();
   },
   async authProviders() {
-    const res = await fetch("/auth/providers");
+    const res = await tfetch("/auth/providers");
     if (!res.ok) return [];
     return (await res.json()).providers || [];
   },
   async logout() {
-    await fetch("/auth/logout", { method: "POST" });
+    await tfetch("/auth/logout", { method: "POST" });
   },
   async documents() {
-    const res = await fetch("/documents");
+    const res = await tfetch("/documents");
     if (!res.ok) throw this._err(res, "Could not load documents");
     return res.json();
   },
   async upload(file) {
     const form = new FormData();
     form.append("file", file);
-    const res = await fetch("/documents", { method: "POST", body: form });
+    const res = await tfetch("/documents", { method: "POST", body: form }, 120000);
     if (!res.ok) {
       const detail = (await res.json().catch(() => ({}))).detail;
       throw this._err(res, detail || "Upload failed");
@@ -35,11 +52,11 @@ const api = {
     return res.json();
   },
   async remove(docId) {
-    const res = await fetch(`/documents/${docId}`, { method: "DELETE" });
+    const res = await tfetch(`/documents/${docId}`, { method: "DELETE" });
     if (!res.ok) throw this._err(res, "Delete failed");
   },
   async chat(question, sessionId) {
-    const res = await fetch("/chat", {
+    const res = await tfetch("/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question, session_id: sessionId }),
@@ -51,26 +68,26 @@ const api = {
     return res.json();
   },
   async sessions() {
-    const res = await fetch("/chat/sessions");
+    const res = await tfetch("/chat/sessions");
     if (!res.ok) throw this._err(res, "Could not load conversations");
     return res.json();
   },
   async sessionMessages(id) {
-    const res = await fetch(`/chat/sessions/${id}/messages`);
+    const res = await tfetch(`/chat/sessions/${id}/messages`);
     if (!res.ok) throw this._err(res, "Could not load messages");
     return res.json();
   },
   async removeSession(id) {
-    const res = await fetch(`/chat/sessions/${id}`, { method: "DELETE" });
+    const res = await tfetch(`/chat/sessions/${id}`, { method: "DELETE" });
     if (!res.ok) throw this._err(res, "Delete failed");
   },
   async settings() {
-    const res = await fetch("/settings");
+    const res = await tfetch("/settings");
     if (!res.ok) throw this._err(res, "Could not load settings");
     return res.json();
   },
   async updateSettings(payload) {
-    const res = await fetch("/settings", {
+    const res = await tfetch("/settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -275,7 +292,16 @@ async function boot() {
     toast("Could not reach the server", "err");
   }
   if (user) showApp(user);
-  else showLogin();
+  else {
+    showLogin();
+    const params = new URLSearchParams(location.search);
+    const authErrorMsg = params.get("auth_error");
+    if (authErrorMsg) {
+      authError.hidden = false;
+      authError.textContent = authErrorMsg;
+      history.replaceState(null, "", location.pathname);
+    }
+  }
 }
 
 /* ---------- Messages ---------- */

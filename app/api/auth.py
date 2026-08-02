@@ -82,7 +82,13 @@ async def auth_callback(
     if client is None:
         raise HTTPException(status_code=503, detail="Provider not configured")
 
-    token = await client.authorize_access_token(request)
+    try:
+        token = await client.authorize_access_token(request)
+    except Exception:
+        return RedirectResponse(
+            url="/?auth_error=Sign-in+was+cancelled+or+expired.+Please+try+again.",
+            status_code=303,
+        )
     email, name, avatar, subject = await _fetch_profile(provider, client, token)
 
     if not email:

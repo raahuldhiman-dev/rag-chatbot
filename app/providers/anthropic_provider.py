@@ -1,5 +1,6 @@
 from typing import Optional
 
+from ..config import settings
 from ..core.generator import build_prompt_parts
 from ..core.vectorstore import RetrievedChunk
 from .base import LLMProvider
@@ -16,7 +17,11 @@ class AnthropicProvider(LLMProvider):
             try:
                 from anthropic import Anthropic
 
-                self.client = Anthropic(api_key=api_key)
+                self.client = Anthropic(
+                    api_key=api_key,
+                    timeout=settings.llm_timeout_seconds,
+                    max_retries=1,
+                )
             except ImportError as exc:
                 self._import_error = "anthropic is not installed (pip install anthropic)"
         self.model = model

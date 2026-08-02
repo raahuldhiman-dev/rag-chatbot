@@ -41,14 +41,28 @@ class FakeUser:
 
 @pytest.fixture
 def client():
-    """TestClient with an authenticated (dependency-overridden) fake user."""
-    from app.dependencies import get_current_user
-    from app.main import app
+    """TestClient with an authenticated, persisted user (FKs are enforced)."""
     from fastapi.testclient import TestClient
 
+    from app.db import SessionLocal, User
+    from app.dependencies import get_current_user
+    from app.main import app
+
     _counter[0] += 1
-    uid = _counter[0]
-    app.dependency_overrides[get_current_user] = lambda: FakeUser(user_id=uid)
+    db = SessionLocal()
+    try:
+        user = User(
+            email=f"user{_counter[0]}@example.com",
+            name=f"User {_counter[0]}",
+            auth_provider="test",
+            provider_subject=str(_counter[0]),
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    finally:
+        db.close()
+    app.dependency_overrides[get_current_user] = lambda: user
     yield TestClient(app)
     app.dependency_overrides.clear()
 

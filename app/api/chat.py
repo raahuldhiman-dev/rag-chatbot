@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..core.rag import answer_question
+from ..core.ratelimit import chat_limiter
 from ..core.vectorstore import VectorStore
 from ..db import ChatMessage, ChatSession
 from ..dependencies import get_current_user, get_db, get_user_llm, get_user_vectorstore
@@ -32,22 +33,38 @@ def chat(
     store: VectorStore = Depends(get_user_vectorstore),
     llm=Depends(get_user_llm),
 ) -> ChatResponse:
+    question = req.question.strip()
+    if not question:
+        raise HTTPException(status_code=422, detail="Question cannot be empty")
+
+    if not chat_limiter.allow(str(user.id)):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many requests. Please slow down and try again in a moment.",
+        )
+
     session = _resolve_session(db, user.id, req.session_id)
 
     history = [{"role": m.role, "content": m.content} for m in session.messages]
-    result = answer_question(
-        store,
-        llm,
-        req.question,
-        top_k=settings.top_k,
-        history=history,
-        max_history_turns=settings.max_history_turns,
-    )
+    try:
+        result = answer_question(
+            store,
+            llm,
+            question,
+            top_k=settings.top_k,
+            history=history,
+            max_history_turns=settings.max_history_turns,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Could not generate a response: {exc}",
+        ) from exc
 
     if session.title == "New chat":
-        session.title = req.question[:60] or "New chat"
+        session.title = question[:60] or "New chat"
 
-    db.add(ChatMessage(session_id=session.id, role="user", content=req.question))
+    db.add(ChatMessage(session_id=session.id, role="user", content=question))
     db.add(ChatMessage(session_id=session.id, role="assistant", content=result["answer"]))
     db.commit()
     db.refresh(session)

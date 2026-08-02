@@ -72,16 +72,17 @@ def apply_update(db, us: UserSettings, update: SettingsUpdate) -> None:
 
 
 def provider_config(us: UserSettings) -> dict:
-    model = getattr(us, MODEL_FIELDS[us.llm_provider])
+    name = us.llm_provider if us.llm_provider in MODEL_FIELDS else settings.default_provider
+    model = getattr(us, MODEL_FIELDS[name])
     api_key = ""
-    enc = getattr(us, KEY_FIELDS[us.llm_provider], "") if us.llm_provider in KEY_FIELDS else ""
+    enc = getattr(us, KEY_FIELDS[name], "") if name in KEY_FIELDS else ""
     if enc:
         try:
             api_key = decrypt_secret(enc)
         except ValueError:
             api_key = ""
     return {
-        "name": us.llm_provider,
+        "name": name,
         "api_key": api_key,
         "model": model,
         "temperature": us.llm_temperature,
