@@ -1,18 +1,20 @@
 # RAG Chatbot
 
-Retrieval-Augmented Generation (RAG) document Q&A chatbot. Upload PDFs / TXT / Markdown files, then ask questions and get grounded answers with source citations.
+Multi-tenant Retrieval-Augmented Generation (RAG) document Q&A chatbot. Sign in with Google or GitHub, upload PDFs / TXT / Markdown files, then ask questions and get grounded answers with source citations. Every account is isolated; users bring their own AI provider keys, which are encrypted at rest.
 
-**Stack:** Python · FastAPI · ChromaDB (vector store) · multi-provider LLM (OpenAI, Gemini, Claude, Grok, Groq, Ollama) · Docker · GitHub Actions
+**Stack:** Python · FastAPI · ChromaDB (vector store) · SQLite · multi-provider LLM (OpenAI, Gemini, Claude, Grok, Groq, Ollama) · OAuth (Google / GitHub) · Docker · GitHub Actions
 
 ## Features
 
+- OAuth login (Google + GitHub) with per-user isolation
 - Upload PDF, TXT, and Markdown documents (up to 20 MB each)
 - Token-aware chunking with overlap (`tiktoken`)
-- Semantic retrieval over a persistent ChromaDB vector store
-- Grounded answers with inline source citations `[filename | p.N]`
-- Conversation history support
-- Web UI (chat + document manager + settings tab) served by FastAPI
+- Semantic retrieval over a per-user ChromaDB collection
+- Grounded answers with inline source citations
+- Conversation history with session management (list / open / delete)
+- Web UI (login, chat, document manager, history, settings) served by FastAPI
 - Pluggable LLM providers: OpenAI, Google Gemini, Anthropic Claude, xAI Grok, Groq (Llama), Ollama (local)
+- API keys encrypted at rest (Fernet); never returned by the API
 - Graceful "no relevant context" handling
 
 ## Quick Start (local)
@@ -23,11 +25,11 @@ python -m venv .venv
 source .venv/bin/activate       # macOS/Linux
 
 pip install -r requirements.txt
-cp .env.example .env            # add your OPENAI_API_KEY
+cp .env.example .env            # add SECRET_KEY + OAuth creds (see below)
 uvicorn app.main:app --reload
 ```
 
-Open http://localhost:8000 — upload a document and start chatting.
+Open http://localhost:8000 — sign in, upload a document, and start chatting.
 Interactive API docs are at http://localhost:8000/docs.
 
 ## Quick Start (Docker)
@@ -36,45 +38,58 @@ Interactive API docs are at http://localhost:8000/docs.
 docker compose up --build
 ```
 
-Set `OPENAI_API_KEY` via the environment or a `.env` file.
+The app is served at http://localhost:8002 (the compose file maps `8002:8000`
+so it won't collide with other containers on port 8000 — adjust if needed).
+Data (SQLite DB, vector store, uploads) persists in `./data`, which is mounted
+into the container. Runtime config comes from your `.env` via `env_file`.
 
-## API
-
-| Method | Path | Description |
-|---|---|---|
-| `GET` | `/health` | Health + config status |
-| `POST` | `/documents` | Upload a document (multipart `file`) |
-| `GET` | `/documents` | List uploaded documents |
-| `DELETE` | `/documents/{doc_id}` | Delete a document |
-| `POST` | `/chat` | Ask a question `{question, history?}` |
-| `GET` | `/settings` | Current provider, models, and configured status (no keys) |
-| `PUT` | `/settings` | Update provider / models / API keys `{llm_provider?, models?, api_keys?}` |
+If you change `.env` (e.g., add OAuth keys), restart with `docker compose up -d`.
 
 ## Configuration (`.env`)
 
 | Variable | Default | Description |
 |---|---|---|
-| `LLM_PROVIDER` | `openai` | `openai`, `gemini`, `anthropic`, `grok`, `groq`, or `ollama` |
-| `OPENAI_API_KEY` / `OPENAI_MODEL` | — / `gpt-4o-mini` | OpenAI provider |
-| `GEMINI_API_KEY` / `GEMINI_MODEL` | — / `gemini-2.5-flash` | Google Gemini provider |
-| `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | — / `claude-sonnet-4-5` | Anthropic Claude provider |
-| `XAI_API_KEY` / `XAI_MODEL` | — / `grok-4` | xAI Grok provider |
-| `GROQ_API_KEY` / `GROQ_MODEL` | — / `llama-3.3-70b-versatile` | Groq (Llama) provider |
-| `OLLAMA_MODEL` | `llama3.1` | Ollama local model (`http://localhost:11434`) |
-| `EMBEDDING_MODEL` | `text-embedding-3-small` | Embeddings model (OpenAI) |
-| `LLM_TEMPERATURE` | `0.2` | Generation temperature |
-| `CHUNK_SIZE` | `800` | Target tokens per chunk |
-| `CHUNK_OVERLAP` | `150` | Overlap between chunks |
-| `TOP_K` | `4` | Retrieved chunks per query |
+| `SECRET_KEY` | `dev-secret-change-me` | Signs session cookies and derives the encryption key for user API keys. **Set a strong random value** (`python -c "import secrets; print(secrets.token_hex(32))"`). |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | — | Google OAuth. Redirect URI: `http://<host>/auth/callback/google` |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | — | GitHub OAuth. Callback URL: `http://<host>/auth/callback/github` |
+| `OAUTH_REDIRECT_BASE` | auto-detect | Base URL used to build OAuth callbacks (set to `http://localhost:8000` or your public URL). |
+| `OPENAI_API_KEY` | — | Optional service-level key used to embed documents for all tenants. Falls back to each user's own OpenAI key. |
+| `EMBEDDING_MODEL` | `text-embedding-3-small` | Embeddings model |
+| `DATABASE_URL` | `sqlite:///./data/app.db` | SQLAlchemy database URL |
 | `CHROMA_PATH` | `data/chroma` | Vector store directory |
+| `UPLOADS_DIR` | `data/uploads` | Uploaded files directory |
+| `MAX_UPLOAD_MB` | `20` | Per-file upload limit |
+| `CHUNK_SIZE` / `CHUNK_OVERLAP` | `800` / `150` | Ingestion chunking |
+| `TOP_K` | `4` | Retrieved chunks per query |
+| `MAX_HISTORY_TURNS` | `6` | Conversation turns fed to the LLM |
 
-Example: `LLM_PROVIDER=anthropic` + `ANTHROPIC_API_KEY=...` switches the chat backend to Claude.
-Ollama needs no API key — just run `ollama serve` locally (see `http://localhost:11434/v1`).
-`GET /health` reports the active provider and which providers are configured.
+OAuth requires a public (or localhost) callback registered in each provider's console:
 
-The web UI's **Settings** tab lets you switch the active provider, edit models, and add
-API keys at runtime — changes apply immediately (persisted to `.env`). Keys are write-only:
-they are never returned by the API.
+- Google: https://console.cloud.google.com/apis/credentials → OAuth client ID (Web application)
+- GitHub: https://github.com/settings/developers → New OAuth App
+
+## API
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/health` | Health + version |
+| `GET` | `/auth/providers` | Configured OAuth providers |
+| `GET` | `/auth/login/{provider}` | Start OAuth (google / github) |
+| `GET` | `/auth/callback/{provider}` | OAuth callback |
+| `POST` | `/auth/logout` | End session |
+| `GET` | `/auth/me` | Current user |
+| `POST` | `/documents` | Upload a document (multipart `file`, auth required) |
+| `GET` | `/documents` | List your documents |
+| `DELETE` | `/documents/{doc_id}` | Delete a document |
+| `POST` | `/chat` | Ask `{question, session_id?}` → grounded answer + sources |
+| `GET` | `/chat/sessions` | List your conversations |
+| `GET` | `/chat/sessions/{id}/messages` | Messages in a conversation |
+| `DELETE` | `/chat/sessions/{id}` | Delete a conversation |
+| `GET` | `/settings` | Your provider / models / temperature (no keys) |
+| `PUT` | `/settings` | Update `{llm_provider?, models?, api_keys?, temperature?}` |
+
+The web UI's **Settings** tab lets each user switch the active provider, edit models,
+set temperature, and add API keys at runtime. Keys are write-only and encrypted at rest.
 
 ## Tests
 
@@ -83,20 +98,26 @@ pip install -r requirements-dev.txt
 pytest tests -q
 ```
 
-Tests run fully offline using a deterministic fake embedding function and a mock LLM.
+Tests run fully offline using a deterministic fake embedding function, a mock LLM,
+and an isolated temp database — they never touch your real `data/`.
 
 ## Project Structure
 
 ```
 app/
-├── main.py               # FastAPI app
+├── main.py               # FastAPI app (middleware, routers)
 ├── config.py             # pydantic-settings
-├── api/                  # /documents and /chat routers
+├── db.py                 # SQLAlchemy models (User, UserSettings, ChatSession, ChatMessage)
+├── crypto.py             # Fernet encrypt/decrypt for API keys
+├── api/                  # auth, documents, chat, sessions, settings routers
 ├── core/                 # chunks, embeddings, vectorstore, ingestion, retrieval, generator, rag
 ├── models/               # request/response schemas
 ├── providers/            # LLM provider abstraction (openai, gemini, anthropic, grok, groq, ollama)
+├── services/             # settings_service (payloads, per-user provider config)
 └── static/               # web UI
 tests/                    # offline unit + endpoint tests
+Dockerfile                # container image
+docker-compose.yml        # app + data volume + env_file
 ```
 
 ## Roadmap

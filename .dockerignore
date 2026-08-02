@@ -1,0 +1,16 @@
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.git/
+.gitignore
+.env
+data/
+tests/
+Dockerfile
+docker-compose.yml
+.dockerignore
+*.log
