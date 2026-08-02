@@ -10,9 +10,36 @@ set -euo pipefail
 
 # Derive the app dir from this script's location so it works no matter
 # where Plesk clones the repo (e.g. /var/www/vhosts/<domain>/<repo>).
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# NB: use bash builtins only — Plesk deploy actions run with a minimal PATH.
+SCRIPT_PATH="${BASH_SOURCE[0]}"
+if [[ "$SCRIPT_PATH" == */* ]]; then
+  SCRIPT_DIR="${SCRIPT_PATH%/*}"
+else
+  SCRIPT_DIR="$(pwd)"
+fi
+SCRIPT_DIR="$(cd "$SCRIPT_DIR" && pwd)"
+
 APP_DIR="${APP_DIR:-$SCRIPT_DIR}"
-PYTHON="${PYTHON:-/usr/bin/python3}"
+PYTHON="${PYTHON:-}"
+
+if [ -z "$PYTHON" ]; then
+  for cand in \
+    /usr/local/bin/python3 \
+    /usr/bin/python3 \
+    /usr/bin/python3.12 \
+    /usr/bin/python3.11 \
+    /opt/plesk/python/3.12/bin/python3 \
+    /opt/plesk/python/3.11/bin/python3; do
+    if [ -x "$cand" ]; then
+      PYTHON="$cand"
+      break
+    fi
+  done
+fi
+if [ -z "$PYTHON" ] || [ ! -x "$PYTHON" ]; then
+  echo "ERROR: python3 not found. Set PYTHON=/path/to/python3 in the Plesk deploy action, or run manually: sudo -u dhiman bash deploy.sh" >&2
+  exit 1
+fi
 
 if [ ! -d "$APP_DIR" ]; then
   echo "ERROR: APP_DIR '$APP_DIR' does not exist" >&2
