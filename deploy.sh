@@ -8,7 +8,10 @@
 
 set -euo pipefail
 
-APP_DIR="${APP_DIR:-/rag-chat.dhimansoft.com}"
+# Derive the app dir from this script's location so it works no matter
+# where Plesk clones the repo (e.g. /var/www/vhosts/<domain>/<repo>).
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+APP_DIR="${APP_DIR:-$SCRIPT_DIR}"
 PYTHON="${PYTHON:-/usr/bin/python3}"
 
 if [ ! -d "$APP_DIR" ]; then
@@ -41,10 +44,14 @@ if [ ! -f .env ]; then
   cp .env.example .env
 fi
 
-# 5) Restart the app service (see deploy/rag-chat.service)
+# 5) Restart the app service (see deploy/rag-chat.service).
+# Plesk deploy actions run as the site user, who may lack systemd rights.
 if systemctl list-unit-files rag-chat.service >/dev/null 2>&1; then
-  echo "==> Restarting rag-chat"
-  systemctl restart rag-chat
+  if systemctl restart rag-chat >/dev/null 2>&1; then
+    echo "==> Restarted rag-chat"
+  else
+    echo "WARNING: could not restart rag-chat (site user lacks systemd rights). Restart manually: sudo systemctl restart rag-chat" >&2
+  fi
 else
   echo "WARNING: rag-chat systemd unit not found; skipping restart." >&2
 fi
