@@ -1,0 +1,34 @@
+# RAG Chatbot systemd unit (template)
+# Install:
+#   sudo cp deploy/rag-chat.service /etc/systemd/system/rag-chat.service
+#   sudo chown -R <siteuser>:<sitegroup> /rag-chat.dhimansoft.com
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now rag-chat
+#
+# Change User/Group and WorkingDirectory/ExecStart paths to match your server.
+
+[Unit]
+Description=RAG Chatbot (uvicorn/gunicorn)
+After=network.target
+
+[Service]
+Type=simple
+# Set to the Plesk site user that owns the deployed directory
+User=ragchat
+Group=ragchat
+
+WorkingDirectory=/rag-chat.dhimansoft.com
+
+# ASGI via gunicorn + uvicorn workers.
+# Lower -w to 1 on small VPSes (chromadb/onnxruntime are memory hungry).
+ExecStart=/rag-chat.dhimansoft.com/venv/bin/gunicorn -k uvicorn.workers.UvicornWorker -w 2 -b 127.0.0.1:8000 --timeout 120 app.main:app
+
+Restart=always
+RestartSec=3
+
+# The app reads its own .env (pydantic-settings), so no EnvironmentFile needed.
+# If you prefer env vars instead, uncomment:
+# EnvironmentFile=/rag-chat.dhimansoft.com/.env
+
+[Install]
+WantedBy=multi-user.target
