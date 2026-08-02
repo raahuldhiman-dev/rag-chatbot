@@ -15,22 +15,36 @@ class RetrievedChunk:
 
 class VectorStore:
     def __init__(self, path: str, embedding_function, collection: str = "documents"):
-        client = chromadb.PersistentClient(path=path)
+        # We embed texts ourselves and hand Chroma ready-made vectors. This
+        # avoids Chroma's version-specific `embedding_function` collection
+        # parameter (its API changed across chromadb releases) and guarantees
+        # the same embedder is used for every tenant/collection.
+        settings = chromadb.config.Settings(anonymized_telemetry=False)
+        client = chromadb.PersistentClient(path=path, settings=settings)
+        self._embedding_function = embedding_function
         self._collection = client.get_or_create_collection(
             name=collection,
-            embedding_function=embedding_function,
             metadata={"hnsw:space": "cosine"},
         )
+
+    def _embed(self, texts: list[str]):
+        if self._embedding_function is None:
+            return None
+        return self._embedding_function(texts)
 
     def upsert_document(self, doc_id: str, chunks: list[TextChunk]) -> None:
         if not chunks:
             return
+        texts = [c.text for c in chunks]
+        embeddings = self._embed(texts)
+        kwargs = {} if embeddings is None else {"embeddings": embeddings}
         self._collection.upsert(
             ids=[f"{doc_id}::{c.index}" for c in chunks],
-            documents=[c.text for c in chunks],
+            documents=texts,
             metadatas=[
                 {"doc_id": doc_id, "chunk_index": c.index, **c.metadata} for c in chunks
             ],
+            **kwargs,
         )
 
     def query(
@@ -40,8 +54,10 @@ class VectorStore:
         if count == 0:
             return []
         n_results = min(top_k, count)
+        embeddings = self._embed([text])
+        kwargs = {} if embeddings is None else {"query_embeddings": embeddings}
         result = self._collection.query(
-            query_texts=[text], n_results=n_results, where=where
+            n_results=n_results, where=where, **kwargs
         )
         ids = result["ids"][0]
         documents = result["documents"][0]
