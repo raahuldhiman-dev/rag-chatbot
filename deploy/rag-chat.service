@@ -20,8 +20,9 @@ Group=ragchat
 WorkingDirectory=/rag-chat.dhimansoft.com
 
 # ASGI via gunicorn + uvicorn workers.
+# 8456 is free on the server (verified); change if needed.
 # Lower -w to 1 on small VPSes (chromadb/onnxruntime are memory hungry).
-ExecStart=/rag-chat.dhimansoft.com/venv/bin/gunicorn -k uvicorn.workers.UvicornWorker -w 2 -b 127.0.0.1:8000 --timeout 120 app.main:app
+ExecStart=/rag-chat.dhimansoft.com/venv/bin/gunicorn -k uvicorn.workers.UvicornWorker -w 2 -b 127.0.0.1:8456 --timeout 120 app.main:app
 
 Restart=always
 RestartSec=3

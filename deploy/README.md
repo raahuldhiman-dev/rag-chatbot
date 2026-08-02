@@ -49,11 +49,11 @@ The unit template lives in `deploy/rag-chat.service` (edit `User`, paths, and `-
 
 ## 4. Reverse proxy + SSL
 
-App binds `127.0.0.1:8000`. In Plesk → **rag-chat.dhimansoft.com → Apache & nginx Settings → Additional nginx directives**:
+App binds `127.0.0.1:8456` (verified free; update if you choose another). In Plesk → **rag-chat.dhimansoft.com → Apache & nginx Settings → Additional nginx directives**:
 
 ```nginx
 location / {
-    proxy_pass http://127.0.0.1:8000;
+    proxy_pass http://127.0.0.1:8456;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
