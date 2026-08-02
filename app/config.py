@@ -4,27 +4,47 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
-    llm_provider: str = "openai"
-    llm_temperature: float = 0.2
+    # Sessions + encryption (used for signing cookies and encrypting user API keys)
+    secret_key: str = "dev-secret-change-me"
+
+    # OAuth providers
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    github_client_id: str = ""
+    github_client_secret: str = ""
+    oauth_redirect_base: str = ""
+
+    # Service-level embeddings key (used for all tenants). Optional.
     openai_api_key: str = ""
-    openai_model: str = "gpt-4o-mini"
-    gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
-    anthropic_api_key: str = ""
-    anthropic_model: str = "claude-sonnet-4-5"
-    xai_api_key: str = ""
-    xai_model: str = "grok-4"
-    groq_api_key: str = ""
-    groq_model: str = "llama-3.3-70b-versatile"
-    ollama_model: str = "llama3.1"
     embedding_model: str = "text-embedding-3-small"
+
+    # Data
+    chroma_path: str = "data/chroma"
+    uploads_dir: str = "data/uploads"
+    database_url: str = "sqlite:///./data/app.db"
+    max_upload_mb: int = 20
+
+    # Ingestion / retrieval defaults
     chunk_size: int = 800
     chunk_overlap: int = 150
     top_k: int = 4
     max_history_turns: int = 6
-    chroma_path: str = "data/chroma"
-    uploads_dir: str = "data/uploads"
-    max_upload_mb: int = 20
+
+    # Defaults applied to new users
+    default_provider: str = "openai"
+    default_temperature: float = 0.2
+
+    @property
+    def fernet_key(self) -> bytes:
+        import base64
+        import hashlib
+
+        digest = hashlib.sha256(self.secret_key.encode()).digest()
+        return base64.urlsafe_b64encode(digest)
+
+    @property
+    def redirect_base(self) -> str:
+        return self.oauth_redirect_base.rstrip("/") if self.oauth_redirect_base else ""
 
 
 settings = Settings()

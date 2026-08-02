@@ -4,130 +4,175 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>RAG Chatbot — Ask your documents</title>
-  <meta name="description" content="Chat with your documents using retrieval-augmented generation" />
+  <meta name="description" content="Multi-tenant RAG chatbot: chat with your documents using your own AI provider keys" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <div class="logo" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Login -->
+  <div id="login" class="login" hidden>
+    <div class="login-card">
+      <div class="login-logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 2l1.9 5.1L19 9l-5.1 1.9L12 16l-1.9-5.1L5 9l5.1-1.9L12 2z" />
           <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z" />
         </svg>
       </div>
-      <div class="brand-text">
-        <h1>RAG Chatbot</h1>
-        <p class="tagline">Grounded answers from your documents</p>
-      </div>
+      <h1>RAG Chatbot</h1>
+      <p class="login-sub">Chat with your documents using your own AI provider keys.</p>
+      <div id="authButtons" class="auth-buttons"></div>
+      <p id="authError" class="login-error" hidden></p>
+      <p class="login-note">Every account is isolated. Your keys are encrypted and only used to call the providers you choose.</p>
     </div>
+  </div>
 
-    <div class="topbar-actions">
-      <button id="clearChat" class="icon-btn" title="Clear chat" aria-label="Clear chat">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 6h18" /><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" />
-        </svg>
-      </button>
-      <button id="themeToggle" class="icon-btn" title="Toggle theme" aria-label="Toggle theme">
-        <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-        </svg>
-        <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z" />
-        </svg>
-      </button>
-      <div id="status" class="status">
-        <span class="dot"></span>
-        <span id="statusText">connecting…</span>
-      </div>
-    </div>
-  </header>
-
-  <main class="layout">
-    <aside class="sidebar">
-      <nav class="tabs" role="tablist">
-        <button class="tab active" role="tab" data-tab="docs" aria-selected="true">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /><path d="M8 13h8M8 17h5" />
-          </svg>
-          Documents
-        </button>
-        <button class="tab" role="tab" data-tab="settings" aria-selected="false">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-          </svg>
-          Settings
-        </button>
-      </nav>
-
-      <section id="docsPanel" class="panel">
-        <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload documents">
+  <!-- App -->
+  <div id="app" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 16V4" /><path d="M7 9l5-5 5 5" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-          </svg>
-          <p class="dz-title"><strong>Drop files</strong> or <span class="dz-link">browse</span></p>
-          <p class="dz-hint">PDF · TXT · MD · up to 20 MB</p>
-        </div>
-        <input id="fileInput" type="file" accept=".pdf,.txt,.md" multiple hidden />
-
-        <div class="panel-head">
-          <h2>Documents</h2>
-          <span id="docCount" class="count-badge" hidden>0</span>
-        </div>
-        <ul id="docList" class="doc-list">
-          <li class="empty">No documents yet.</li>
-        </ul>
-      </section>
-
-      <section id="settingsPanel" class="panel" hidden>
-        <div class="panel-head">
-          <h2>Settings</h2>
-        </div>
-        <label class="field-label" for="providerSelect">Active provider</label>
-        <div class="select-wrap">
-          <select id="providerSelect" class="field"></select>
-          <svg class="select-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M6 9l6 6 6-6" />
+            <path d="M12 2l1.9 5.1L19 9l-5.1 1.9L12 16l-1.9-5.1L5 9l5.1-1.9L12 2z" />
+            <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z" />
           </svg>
         </div>
-        <div id="providerCards" class="provider-cards"></div>
-        <button id="saveSettings" class="btn btn-primary btn-block">Save settings</button>
-        <p id="settingsMsg" class="settings-msg" role="status"></p>
-      </section>
-    </aside>
+        <div class="brand-text">
+          <h1>RAG Chatbot</h1>
+          <p class="tagline">Grounded answers from your documents</p>
+        </div>
+      </div>
 
-    <section class="chat-panel">
-      <div id="messages" class="messages" aria-live="polite">
-        <div id="welcome" class="welcome">
-          <div class="welcome-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+      <div class="topbar-actions">
+        <button id="themeToggle" class="icon-btn" title="Toggle theme" aria-label="Toggle theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z" />
+          </svg>
+        </button>
+        <div id="status" class="status">
+          <span class="dot"></span>
+          <span id="statusText">connecting…</span>
+        </div>
+        <div class="user-chip">
+          <img id="userAvatar" class="user-avatar" alt="" />
+          <span id="userName" class="user-name"></span>
+          <button id="logoutBtn" class="icon-btn" title="Sign out" aria-label="Sign out">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5" /><path d="M21 12H9" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="sidebar">
+        <nav class="tabs" role="tablist">
+          <button class="tab active" role="tab" data-tab="docs" aria-selected="true">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /><path d="M8 13h8M8 17h5" />
+            </svg>
+            Documents
+          </button>
+          <button class="tab" role="tab" data-tab="history" aria-selected="false">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" />
+            </svg>
+            History
+          </button>
+          <button class="tab" role="tab" data-tab="settings" aria-selected="false">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+            Settings
+          </button>
+        </nav>
+
+        <section id="docsPanel" class="panel">
+          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload documents">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 16V4" /><path d="M7 9l5-5 5 5" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+            </svg>
+            <p class="dz-title"><strong>Drop files</strong> or <span class="dz-link">browse</span></p>
+            <p class="dz-hint">PDF · TXT · MD · up to 20 MB</p>
+          </div>
+          <input id="fileInput" type="file" accept=".pdf,.txt,.md" multiple hidden />
+
+          <div class="panel-head">
+            <h2>Documents</h2>
+            <span id="docCount" class="count-badge" hidden>0</span>
+          </div>
+          <ul id="docList" class="doc-list">
+            <li class="empty">No documents yet.</li>
+          </ul>
+        </section>
+
+        <section id="historyPanel" class="panel" hidden>
+          <div class="panel-head">
+            <h2>Conversations</h2>
+            <span id="sessionCount" class="count-badge" hidden>0</span>
+          </div>
+          <ul id="sessionList" class="doc-list">
+            <li class="empty">No conversations yet.</li>
+          </ul>
+        </section>
+
+        <section id="settingsPanel" class="panel" hidden>
+          <div class="panel-head">
+            <h2>Settings</h2>
+          </div>
+          <label class="field-label" for="providerSelect">Active provider</label>
+          <div class="select-wrap">
+            <select id="providerSelect" class="field"></select>
+            <svg class="select-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 9l6 6 6-6" />
             </svg>
           </div>
-          <h2>Chat with your documents</h2>
-          <p>Upload PDF, TXT, or Markdown files, then ask anything — every answer is grounded in your documents with cited sources.</p>
-          <div class="suggestions">
-            <button class="chip" data-prompt="Summarize the key points of my documents.">Summarize key points</button>
-            <button class="chip" data-prompt="List the documents I uploaded and what each one covers.">What's in my files?</button>
-            <button class="chip" data-prompt="Find details, numbers, and policies across my documents.">Find details</button>
+          <div id="providerCards" class="provider-cards"></div>
+          <button id="saveSettings" class="btn btn-primary btn-block">Save settings</button>
+          <p id="settingsMsg" class="settings-msg" role="status"></p>
+        </section>
+      </aside>
+
+      <section class="chat-panel">
+        <div class="chat-header">
+          <span id="chatTitle" class="chat-title">New chat</span>
+          <button id="newChatBtn" class="btn btn-ghost btn-sm">New chat</button>
+        </div>
+
+        <div id="messages" class="messages" aria-live="polite">
+          <div id="welcome" class="welcome">
+            <div class="welcome-logo" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+              </svg>
+            </div>
+            <h2>Chat with your documents</h2>
+            <p>Upload PDF, TXT, or Markdown files, then ask anything — every answer is grounded in your documents with cited sources.</p>
+            <div class="suggestions">
+              <button class="chip" data-prompt="Summarize the key points of my documents.">Summarize key points</button>
+              <button class="chip" data-prompt="List the documents I uploaded and what each one covers.">What's in my files?</button>
+              <button class="chip" data-prompt="Find details, numbers, and policies across my documents.">Find details</button>
+            </div>
           </div>
         </div>
-      </div>
 
-      <form id="composer" class="composer">
-        <textarea id="question" rows="1" placeholder="Ask anything about your documents…" required></textarea>
-        <button type="submit" id="sendBtn" aria-label="Send">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M22 2L11 13" /><path d="M22 2l-7 20-4-9-9-4 20-7z" />
-          </svg>
-        </button>
-      </form>
-      <p class="composer-hint">Answers are grounded in your documents · Sources are cited inline</p>
-    </section>
-  </main>
+        <form id="composer" class="composer">
+          <textarea id="question" rows="1" placeholder="Ask anything about your documents…" required></textarea>
+          <button type="submit" id="sendBtn" aria-label="Send">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 2L11 13" /><path d="M22 2l-7 20-4-9-9-4 20-7z" />
+            </svg>
+          </button>
+        </form>
+        <p class="composer-hint">Answers are grounded in your documents · Sources are cited inline</p>
+      </section>
+    </main>
+  </div>
 
   <div id="dropOverlay" class="drop-overlay" hidden>
     <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

@@ -14,5 +14,4 @@ env/
 *.csv
 
 # Vector DB / data
-data/chroma/
-data/uploads/
+data/

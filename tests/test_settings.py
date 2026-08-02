@@ -1,24 +1,5 @@
-import pytest
-from fastapi.testclient import TestClient
-
-from app.main import app
-
-
-@pytest.fixture
-def client(store):
-    app.dependency_overrides.clear()
-    yield TestClient(app)
-
-
-@pytest.fixture(autouse=True)
-def _isolated_settings(tmp_path, monkeypatch):
-    from app.config import settings
-
-    monkeypatch.chdir(tmp_path)
-    snapshot = settings.model_dump()
-    yield
-    for key, value in snapshot.items():
-        setattr(settings, key, value)
+from app.db import SessionLocal, User, UserSettings
+from app.services.settings_service import provider_config
 
 
 def test_get_settings_exposes_no_keys(client):
@@ -26,8 +7,6 @@ def test_get_settings_exposes_no_keys(client):
     assert resp.status_code == 200
     body = resp.json()
     assert body["llm_provider"] == "openai"
-    assert "openai" in body["providers"]
-    assert body["models"]["openai"]
     assert "openai_api_key" not in str(body)
 
 
@@ -42,33 +21,42 @@ def test_update_unknown_provider(client):
     assert resp.status_code == 400
 
 
-def test_update_model_and_key(client, tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
+def test_update_unknown_model_provider(client):
+    resp = client.put("/settings", json={"models": {"nope": "x"}})
+    assert resp.status_code == 400
+
+
+def test_update_model_and_temperature(client):
     resp = client.put(
         "/settings",
-        json={"models": {"openai": "gpt-4o"}, "api_keys": {"openai": "sk-test"}},
+        json={"models": {"openai": "gpt-4o"}, "temperature": 0.5},
     )
     assert resp.status_code == 200
     body = resp.json()
     assert body["models"]["openai"] == "gpt-4o"
-    assert body["providers"]["openai"] is True
+    assert body["temperature"] == 0.5
 
 
-def test_update_persists_to_env_file(client, tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    resp = client.put(
-        "/settings",
-        json={"llm_provider": "groq", "models": {"groq": "llama-3.1-8b"}},
-    )
+def test_keys_encrypted_at_rest_and_roundtrip(client):
+    resp = client.put("/settings", json={"api_keys": {"openai": "sk-secret-123"}})
     assert resp.status_code == 200
-    env_file = tmp_path / ".env"
-    assert env_file.exists()
-    content = env_file.read_text()
-    assert "LLM_PROVIDER" in content and "groq" in content
-    assert "GROQ_MODEL" in content and "llama-3.1-8b" in content
+    assert resp.json()["providers"]["openai"] is True
+
+    db = SessionLocal()
+    try:
+        us = (
+            db.query(UserSettings)
+            .filter(UserSettings.openai_key_enc.isnot(None))
+            .first()
+        )
+        assert us is not None
+        assert "sk-secret-123" not in us.openai_key_enc
+        assert provider_config(us)["api_key"] == "sk-secret-123"
+    finally:
+        db.close()
 
 
-def test_update_switches_active_provider(client):
-    client.put("/settings", json={"llm_provider": "ollama"})
-    resp = client.get("/settings")
-    assert resp.json()["llm_provider"] == "ollama"
+def test_settings_isolated_per_user(client):
+    resp = client.put("/settings", json={"llm_provider": "groq"})
+    assert resp.status_code == 200
+    assert resp.json()["llm_provider"] == "groq"

@@ -31,19 +31,37 @@ def test_build_prompt_parts_trims_history():
 
 
 def test_build_provider_known():
-    assert isinstance(build_provider("openai"), OpenAIProvider)
-    assert isinstance(build_provider("gemini"), GeminiProvider)
-    assert isinstance(build_provider("anthropic"), AnthropicProvider)
-    assert isinstance(build_provider("grok"), GrokProvider)
-    assert isinstance(build_provider("groq"), GroqProvider)
-    assert isinstance(build_provider("ollama"), OllamaProvider)
+    assert isinstance(
+        build_provider("openai", api_key="k", model="gpt-4o-mini", temperature=0.2),
+        OpenAIProvider,
+    )
+    assert isinstance(
+        build_provider("gemini", api_key="k", model="gemini-2.5-flash", temperature=0.2),
+        GeminiProvider,
+    )
+    assert isinstance(
+        build_provider("anthropic", api_key="k", model="claude-sonnet-4-5", temperature=0.2),
+        AnthropicProvider,
+    )
+    assert isinstance(
+        build_provider("grok", api_key="k", model="grok-4", temperature=0.2),
+        GrokProvider,
+    )
+    assert isinstance(
+        build_provider("groq", api_key="k", model="llama-3.3-70b-versatile", temperature=0.2),
+        GroqProvider,
+    )
+    assert isinstance(
+        build_provider("ollama", api_key="", model="llama3.1", temperature=0.2),
+        OllamaProvider,
+    )
 
 
 def test_build_provider_unknown():
     import pytest
 
     with pytest.raises(ValueError):
-        build_provider("nope")
+        build_provider("nope", api_key="k", model="x", temperature=0.2)
 
 
 def test_ollama_always_configured():

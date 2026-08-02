@@ -1,7 +1,10 @@
+from contextlib import contextmanager
+
 from fastapi.testclient import TestClient
 
 from app.core.chunks import TextChunk
-from app.dependencies import get_llm, get_vectorstore
+from app.core.vectorstore import RetrievedChunk
+from app.dependencies import get_user_llm, get_user_vectorstore
 from app.main import app
 
 
@@ -13,48 +16,75 @@ class FakeLLM:
         return "This is a fake grounded answer."
 
 
-def test_health():
-    app.dependency_overrides[get_vectorstore] = lambda: _FakeStore()
-    client = TestClient(app)
-    assert client.get("/health").status_code == 200
-    app.dependency_overrides.clear()
-
-
 class _FakeStore:
+    def __init__(self, chunks=None):
+        self._chunks = chunks
+
     def query(self, text, top_k=4, where=None):
-        return []
+        return self._chunks or []
 
 
-def test_chat_returns_grounded_answer(store):
-    store.upsert_document(
-        "doc1",
-        [
-            TextChunk(
-                "The refund window is 30 days.",
-                0,
-                {"filename": "policy.txt", "page": 2},
-            )
-        ],
+@contextmanager
+def _authed(store, client):
+    app.dependency_overrides[get_user_llm] = lambda: FakeLLM()
+    app.dependency_overrides[get_user_vectorstore] = lambda: store
+    yield client
+    app.dependency_overrides.pop(get_user_llm, None)
+    app.dependency_overrides.pop(get_user_vectorstore, None)
+
+
+def test_health_public(plain_client):
+    resp = plain_client.get("/health")
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "ok"
+
+
+def test_chat_requires_auth(plain_client):
+    resp = plain_client.post("/chat", json={"question": "hello"})
+    assert resp.status_code == 401
+
+
+def test_chat_returns_grounded_answer(client):
+    store = _FakeStore(
+        [RetrievedChunk("The refund window is 30 days.", {"filename": "policy.txt", "page": 2})]
     )
-    app.dependency_overrides[get_vectorstore] = lambda: store
-    app.dependency_overrides[get_llm] = lambda: FakeLLM()
-    client = TestClient(app)
-    resp = client.post("/chat", json={"question": "What is the refund window?"})
+    with _authed(store, client):
+        resp = client.post("/chat", json={"question": "What is the refund window?"})
     assert resp.status_code == 200
     body = resp.json()
     assert "grounded" in body["answer"]
     assert len(body["sources"]) == 1
     assert body["sources"][0]["filename"] == "policy.txt"
-    app.dependency_overrides.clear()
+    assert body["session_id"]
 
 
-def test_chat_no_context(store):
-    app.dependency_overrides[get_vectorstore] = lambda: store
-    app.dependency_overrides[get_llm] = lambda: FakeLLM()
-    client = TestClient(app)
-    resp = client.post("/chat", json={"question": "anything at all"})
+def test_chat_no_context(client):
+    with _authed(_FakeStore(), client):
+        resp = client.post("/chat", json={"question": "anything at all"})
     assert resp.status_code == 200
     body = resp.json()
     assert body["sources"] == []
     assert "could not find" in body["answer"]
-    app.dependency_overrides.clear()
+
+
+def test_chat_persists_to_conversation(client):
+    with _authed(_FakeStore(), client):
+        first = client.post("/chat", json={"question": "What is the refund window?"}).json()
+        second = client.post(
+            "/chat",
+            json={"question": "Any exceptions?", "session_id": first["session_id"]},
+        ).json()
+        sessions = client.get("/chat/sessions").json()
+    assert len(sessions) == 1
+    assert sessions[0]["id"] == first["session_id"]
+    assert sessions[0]["message_count"] == 4
+    assert second["session_id"] == first["session_id"]
+
+    msgs = client.get(f"/chat/sessions/{first['session_id']}/messages").json()
+    roles = [m["role"] for m in msgs]
+    assert roles == ["user", "assistant", "user", "assistant"]
+
+
+def test_documents_requires_auth(plain_client):
+    assert plain_client.get("/documents").status_code == 401
+    assert plain_client.get("/settings").status_code == 401

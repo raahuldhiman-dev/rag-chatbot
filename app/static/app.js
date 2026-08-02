@@ -1,5 +1,19 @@
 /* ---------- API ---------- */
 const api = {
+  async me() {
+    const res = await fetch("/auth/me");
+    if (res.status === 401) return null;
+    if (!res.ok) throw new Error("Could not load session");
+    return res.json();
+  },
+  async authProviders() {
+    const res = await fetch("/auth/providers");
+    if (!res.ok) return [];
+    return (await res.json()).providers || [];
+  },
+  async logout() {
+    await fetch("/auth/logout", { method: "POST" });
+  },
   async documents() {
     const res = await fetch("/documents");
     if (!res.ok) throw new Error("Could not load documents");
@@ -16,17 +30,36 @@ const api = {
     const res = await fetch(`/documents/${docId}`, { method: "DELETE" });
     if (!res.ok) throw new Error("Delete failed");
   },
-  async chat(question, history) {
+  async chat(question, sessionId) {
     const res = await fetch("/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, history }),
+      body: JSON.stringify({ question, session_id: sessionId }),
     });
     if (!res.ok) {
       const detail = await res.json().catch(() => ({}));
       throw new Error(detail.detail || "Chat request failed");
     }
     return res.json();
+  },
+  async sessions() {
+    const res = await fetch("/chat/sessions");
+    if (!res.ok) throw new Error("Could not load conversations");
+    return res.json();
+  },
+  async createSession() {
+    const res = await fetch("/chat/sessions", { method: "POST" });
+    if (!res.ok) throw new Error("Could not create conversation");
+    return res.json();
+  },
+  async sessionMessages(id) {
+    const res = await fetch(`/chat/sessions/${id}/messages`);
+    if (!res.ok) throw new Error("Could not load messages");
+    return res.json();
+  },
+  async removeSession(id) {
+    const res = await fetch(`/chat/sessions/${id}`, { method: "DELETE" });
+    if (!res.ok) throw new Error("Delete failed");
   },
   async settings() {
     const res = await fetch("/settings");
@@ -45,6 +78,11 @@ const api = {
 };
 
 /* ---------- Element refs ---------- */
+const login = document.getElementById("login");
+const app = document.getElementById("app");
+const authButtons = document.getElementById("authButtons");
+const authError = document.getElementById("authError");
+
 const docList = document.getElementById("docList");
 const docCount = document.getElementById("docCount");
 const messages = document.getElementById("messages");
@@ -58,20 +96,28 @@ const sendBtn = document.getElementById("sendBtn");
 const statusText = document.getElementById("statusText");
 const statusEl = document.getElementById("status");
 const themeToggle = document.getElementById("themeToggle");
-const clearChat = document.getElementById("clearChat");
+const userAvatar = document.getElementById("userAvatar");
+const userName = document.getElementById("userName");
+const logoutBtn = document.getElementById("logoutBtn");
+const chatTitle = document.getElementById("chatTitle");
+const newChatBtn = document.getElementById("newChatBtn");
 
 const docsPanel = document.getElementById("docsPanel");
+const historyPanel = document.getElementById("historyPanel");
 const settingsPanel = document.getElementById("settingsPanel");
+const sessionList = document.getElementById("sessionList");
+const sessionCount = document.getElementById("sessionCount");
 const providerSelect = document.getElementById("providerSelect");
 const providerCards = document.getElementById("providerCards");
 const saveBtn = document.getElementById("saveSettings");
 const settingsMsg = document.getElementById("settingsMsg");
 
 /* ---------- State ---------- */
-let history = [];
+let currentUser = null;
+let currentSessionId = null;
+let currentSessionTitle = "New chat";
 let typing = false;
 let settingsState = null;
-let providerBadge = "";
 
 /* ---------- Theme ---------- */
 function applyTheme(theme) {
@@ -92,7 +138,7 @@ themeToggle.addEventListener("click", () => {
 
 /* ---------- Helpers ---------- */
 function setStatus(text, state) {
-  statusText.textContent = text + providerBadge;
+  statusText.textContent = text;
   statusEl.className = `status ${state || ""}`;
 }
 
@@ -126,11 +172,85 @@ function timeNow() {
   return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
+function formatDate(iso) {
+  const d = new Date(iso);
+  return d.toLocaleDateString([], { month: "short", day: "numeric" }) + " · " +
+    d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 function fileMeta(name) {
   const ext = (name.split(".").pop() || "").toLowerCase();
   if (ext === "pdf") return { cls: "pdf", label: "PDF" };
   if (ext === "md") return { cls: "md", label: "MD" };
   return { cls: "txt", label: "TXT" };
+}
+
+/* ---------- Auth ---------- */
+const PROVIDER_ICONS = {
+  google:
+    '<svg viewBox="0 0 24 24" width="18" height="18"><path fill="#4285F4" d="M23.5 12.3c0-.9-.1-1.5-.3-2.2H12v4.1h6.5c-.1 1.1-.8 2.7-2.3 3.8l3.5 2.7c2.2-2 3.8-4.9 3.8-8.4z"/><path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.6-2.7c-1 .7-2.3 1.2-4.3 1.2-3.3 0-6.1-2.2-7.1-5.2L1.2 17C3.2 21.1 7.3 24 12 24z"/><path fill="#FBBC05" d="M4.9 14.4a7.6 7.6 0 0 1 0-4.8L1.2 6.9a12 12 0 0 0 0 10.2l3.7-2.7z"/><path fill="#EA4335" d="M12 4.7c2.3 0 3.9 1 4.8 1.8l3.3-3.2C17.9 1.5 15.2.4 12 .4 7.3.4 3.2 3.3 1.2 6.9l3.7 2.8C5.9 6.9 8.7 4.7 12 4.7z"/></svg>',
+  github:
+    '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 .5A11.5 11.5 0 0 0 .5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.2.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.4-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.7.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.2c0 .4.2.7.8.6A11.5 11.5 0 0 0 23.5 12 11.5 11.5 0 0 0 12 .5z"/></svg>',
+};
+
+function renderAuthButtons(providers) {
+  authButtons.innerHTML = "";
+  if (!providers.length) {
+    authError.hidden = false;
+    authError.textContent = "No login providers are configured. Ask the server admin to set up Google or GitHub OAuth.";
+    return;
+  }
+  for (const provider of providers) {
+    const label = provider === "google" ? "Continue with Google" : "Continue with GitHub";
+    const btn = document.createElement("a");
+    btn.className = `auth-btn auth-${provider}`;
+    btn.href = `/auth/login/${provider}`;
+    btn.innerHTML = `${PROVIDER_ICONS[provider] || ""}<span>${label}</span>`;
+    authButtons.appendChild(btn);
+  }
+}
+
+async function handleLogout() {
+  await api.logout();
+  location.reload();
+}
+
+logoutBtn.addEventListener("click", handleLogout);
+
+async function showLogin() {
+  app.hidden = true;
+  login.hidden = false;
+  try {
+    renderAuthButtons(await api.authProviders());
+  } catch {
+    authError.hidden = false;
+    authError.textContent = "Could not reach the server.";
+  }
+}
+
+function showApp(user) {
+  login.hidden = true;
+  app.hidden = false;
+  currentUser = user;
+  userName.textContent = user.name || user.email;
+  userName.title = user.email;
+  if (user.avatar_url) userAvatar.src = user.avatar_url;
+  else {
+    userAvatar.src = "";
+    userAvatar.textContent = (user.name || user.email)[0].toUpperCase();
+  }
+  initApp();
+}
+
+async function boot() {
+  let user = null;
+  try {
+    user = await api.me();
+  } catch (err) {
+    toast("Could not reach the server", "err");
+  }
+  if (user) showApp(user);
+  else showLogin();
 }
 
 /* ---------- Messages ---------- */
@@ -192,14 +312,12 @@ function renderSources(sources) {
   </div>`;
 }
 
-/* Copy-to-clipboard (delegated) */
 messages.addEventListener("click", async (e) => {
   const btn = e.target.closest(".copy-btn");
   if (!btn) return;
   const bubble = btn.closest(".msg-body").querySelector(".bubble");
-  const text = bubble.innerText;
   try {
-    await navigator.clipboard.writeText(text);
+    await navigator.clipboard.writeText(bubble.innerText);
     btn.textContent = "Copied ✓";
     btn.classList.add("copied");
     setTimeout(() => {
@@ -256,7 +374,6 @@ async function handleUpload(files) {
   loadDocs();
 }
 
-/* Drag & drop */
 dropzone.addEventListener("click", () => fileInput.click());
 dropzone.addEventListener("keydown", (e) => {
   if (e.key === "Enter" || e.key === " ") {
@@ -274,25 +391,18 @@ window.addEventListener("dragover", (e) => {
   e.preventDefault();
   if (!dragDepth) {
     dropOverlay.hidden = false;
-    dropzone.classList.add("dragging");
   }
   dragDepth++;
 });
-window.addEventListener("dragleave", (e) => {
+window.addEventListener("dragleave", () => {
   dragDepth = Math.max(0, dragDepth - 1);
-  if (!dragDepth) {
-    dropOverlay.hidden = true;
-    dropzone.classList.remove("dragging");
-  }
+  if (!dragDepth) dropOverlay.hidden = true;
 });
 window.addEventListener("drop", (e) => {
   e.preventDefault();
   dragDepth = 0;
   dropOverlay.hidden = true;
-  dropzone.classList.remove("dragging");
-  const files = [...(e.dataTransfer?.files || [])].filter((f) =>
-    /\.(pdf|txt|md)$/i.test(f.name)
-  );
+  const files = [...(e.dataTransfer?.files || [])].filter((f) => /\.(pdf|txt|md)$/i.test(f.name));
   if (files.length) handleUpload(files);
   else if ((e.dataTransfer?.files?.length || 0) > 0) toast("Only PDF, TXT, and MD files are supported", "err");
 });
@@ -320,14 +430,14 @@ async function handleChat(text) {
     '<div class="typing" aria-label="Thinking"><span></span><span></span><span></span></div>'
   );
   try {
-    const result = await api.chat(text, history);
+    const result = await api.chat(text, currentSessionId);
+    currentSessionId = result.session_id;
+    chatTitle.textContent = result.title || "New chat";
+    currentSessionTitle = chatTitle.textContent;
     thinking.querySelector(".bubble").innerHTML =
       escapeHtml(result.answer) + renderSources(result.sources);
-    history.push({ role: "user", content: text });
-    history.push({ role: "assistant", content: result.answer });
   } catch (err) {
-    thinking.querySelector(".bubble").textContent =
-      "Something went wrong: " + err.message;
+    thinking.querySelector(".bubble").textContent = "Something went wrong: " + err.message;
   } finally {
     typing = false;
     sendBtn.disabled = false;
@@ -356,12 +466,112 @@ welcome.addEventListener("click", (e) => {
   composer.requestSubmit();
 });
 
-clearChat.addEventListener("click", () => {
-  history = [];
+/* ---------- Sessions / History ---------- */
+function resetChatView(title) {
+  history = null;
+  currentSessionId = null;
+  currentSessionTitle = title || "New chat";
+  chatTitle.textContent = currentSessionTitle;
   messages.innerHTML = "";
   messages.appendChild(welcome);
   question.focus();
-  toast("Chat cleared", "ok");
+}
+
+newChatBtn.addEventListener("click", async () => {
+  try {
+    const session = await api.createSession();
+    currentSessionId = session.id;
+    resetChatView(session.title);
+    toast("Started a new conversation", "ok");
+    if (!historyPanel.hidden) loadSessions();
+  } catch (err) {
+    toast(err.message, "err");
+  }
+});
+
+async function loadSessions() {
+  try {
+    const sessions = await api.sessions();
+    sessionCount.hidden = sessions.length === 0;
+    sessionCount.textContent = sessions.length;
+    if (!sessions.length) {
+      sessionList.innerHTML = '<li class="empty">No conversations yet.</li>';
+      return;
+    }
+    sessionList.innerHTML = "";
+    for (const s of sessions) {
+      const li = document.createElement("li");
+      li.className = "session-item";
+      li.dataset.id = s.id;
+      if (s.id === currentSessionId) li.classList.add("active");
+      li.innerHTML = `
+        <div class="session-meta">
+          <div class="session-title" title="${escapeAttr(s.title)}">${escapeHtml(s.title)}</div>
+          <div class="session-sub">${formatDate(s.created_at)} · ${s.message_count} messages</div>
+        </div>
+        <button class="doc-del session-del" data-id="${escapeAttr(s.id)}" title="Delete" aria-label="Delete conversation">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 6h18" /><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+          </svg>
+        </button>`;
+      sessionList.appendChild(li);
+    }
+  } catch (err) {
+    sessionList.innerHTML = `<li class="empty">${escapeHtml(err.message)}</li>`;
+  }
+}
+
+async function openSession(id) {
+  try {
+    const msgs = await api.sessionMessages(id);
+    currentSessionId = id;
+    messages.innerHTML = "";
+    for (const m of msgs) {
+      addMessage(m.role === "user" ? "user" : "bot", escapeHtml(m.content));
+    }
+    const meta = document.querySelector(`.session-item[data-id="${id}"]`);
+    chatTitle.textContent = meta ? meta.querySelector(".session-title").textContent : "Conversation";
+    currentSessionTitle = chatTitle.textContent;
+    document.querySelectorAll(".session-item").forEach((el) =>
+      el.classList.toggle("active", el.dataset.id === id)
+    );
+    if (msgs.length === 0) messages.appendChild(welcome);
+  } catch (err) {
+    toast(err.message, "err");
+  }
+}
+
+sessionList.addEventListener("click", async (e) => {
+  const del = e.target.closest(".session-del");
+  if (del) {
+    try {
+      await api.removeSession(del.dataset.id);
+      if (del.dataset.id === currentSessionId) resetChatView("New chat");
+      loadSessions();
+    } catch (err) {
+      toast(err.message, "err");
+    }
+    return;
+  }
+  const item = e.target.closest(".session-item");
+  if (item) openSession(item.dataset.id);
+});
+
+/* ---------- Tabs ---------- */
+document.querySelectorAll(".tab").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((t) => {
+      t.classList.remove("active");
+      t.setAttribute("aria-selected", "false");
+    });
+    tab.classList.add("active");
+    tab.setAttribute("aria-selected", "true");
+    docsPanel.hidden = tab.dataset.tab !== "docs";
+    historyPanel.hidden = tab.dataset.tab !== "history";
+    settingsPanel.hidden = tab.dataset.tab !== "settings";
+    if (tab.dataset.tab === "settings") loadSettings();
+    if (tab.dataset.tab === "history") loadSessions();
+  });
 });
 
 /* ---------- Settings ---------- */
@@ -373,21 +583,6 @@ const PROVIDER_META = {
   groq: { label: "Groq (Llama)", hasKey: true },
   ollama: { label: "Ollama (local)", hasKey: false },
 };
-
-document.querySelectorAll(".tab").forEach((tab) => {
-  tab.addEventListener("click", () => {
-    document.querySelectorAll(".tab").forEach((t) => {
-      t.classList.remove("active");
-      t.setAttribute("aria-selected", "false");
-    });
-    tab.classList.add("active");
-    tab.setAttribute("aria-selected", "true");
-    const showDocs = tab.dataset.tab === "docs";
-    docsPanel.hidden = !showDocs;
-    settingsPanel.hidden = showDocs;
-    if (!showDocs) loadSettings();
-  });
-});
 
 providerSelect.addEventListener("change", () => {
   document.querySelectorAll(".provider-card").forEach((card) => {
@@ -468,8 +663,6 @@ async function saveSettings() {
     renderSettings();
     settingsMsg.className = "settings-msg ok";
     settingsMsg.textContent = `Saved — active provider: ${PROVIDER_META[settingsState.llm_provider].label}`;
-    providerBadge = ` · ${settingsState.llm_provider}`;
-    setStatus("ready", "ok");
     toast("Settings saved", "ok");
   } catch (err) {
     settingsMsg.className = "settings-msg err";
@@ -480,20 +673,17 @@ async function saveSettings() {
   }
 }
 
-/* ---------- Boot ---------- */
-async function init() {
+/* ---------- Init ---------- */
+async function initApp() {
   try {
     const res = await fetch("/health");
     const data = await res.json();
-    providerBadge = ` · ${data.provider}`;
-    setStatus(
-      data.llm_configured ? "ready" : "running · add API key in Settings",
-      data.llm_configured ? "ok" : ""
-    );
+    setStatus(data.status === "ok" ? "ready" : "degraded", "ok");
   } catch {
     setStatus("offline", "err");
   }
   loadDocs();
+  loadSessions();
 }
 
-init();
+boot();

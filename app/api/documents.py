@@ -6,16 +6,23 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from ..config import settings
 from ..core.ingestion import SUPPORTED_EXTENSIONS, ingest_file
 from ..core.vectorstore import VectorStore
-from ..dependencies import get_vectorstore
+from ..dependencies import get_current_user, get_user_vectorstore
 from ..models.schemas import DocumentSummary, UploadResponse
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
 
+def _user_dir(user_id: int) -> str:
+    path = os.path.join(settings.uploads_dir, str(user_id))
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
 @router.post("", response_model=UploadResponse)
 async def upload_document(
     file: UploadFile = File(...),
-    store: VectorStore = Depends(get_vectorstore),
+    user=Depends(get_current_user),
+    store: VectorStore = Depends(get_user_vectorstore),
 ) -> UploadResponse:
     filename = file.filename or "upload"
     ext = os.path.splitext(filename)[1].lower()
@@ -28,13 +35,19 @@ async def upload_document(
     if len(content) > settings.max_upload_mb * 1024 * 1024:
         raise HTTPException(413, f"File too large (max {settings.max_upload_mb} MB)")
 
-    os.makedirs(settings.uploads_dir, exist_ok=True)
     doc_id = uuid.uuid4().hex
-    dest = os.path.join(settings.uploads_dir, f"{doc_id}{ext}")
+    dest = os.path.join(_user_dir(user.id), f"{doc_id}{ext}")
     with open(dest, "wb") as f:
         f.write(content)
     try:
-        result = ingest_file(store, dest, doc_id=doc_id, filename=filename)
+        result = ingest_file(
+            store,
+            dest,
+            doc_id=doc_id,
+            filename=filename,
+            chunk_size=settings.chunk_size,
+            chunk_overlap=settings.chunk_overlap,
+        )
     except Exception as exc:
         os.remove(dest)
         raise HTTPException(422, f"Could not process file: {exc}") from exc
@@ -42,16 +55,23 @@ async def upload_document(
 
 
 @router.get("", response_model=list[DocumentSummary])
-def list_documents(store: VectorStore = Depends(get_vectorstore)) -> list[DocumentSummary]:
+def list_documents(
+    user=Depends(get_current_user),
+    store: VectorStore = Depends(get_user_vectorstore),
+) -> list[DocumentSummary]:
     return store.list_documents()
 
 
 @router.delete("/{doc_id}", status_code=204)
-def delete_document(doc_id: str, store: VectorStore = Depends(get_vectorstore)) -> None:
+def delete_document(
+    doc_id: str,
+    user=Depends(get_current_user),
+    store: VectorStore = Depends(get_user_vectorstore),
+) -> None:
     store.delete_document(doc_id)
-    for name in os.listdir(settings.uploads_dir):
+    for name in os.listdir(_user_dir(user.id)):
         if name.startswith(doc_id + "."):
             try:
-                os.remove(os.path.join(settings.uploads_dir, name))
+                os.remove(os.path.join(_user_dir(user.id), name))
             except OSError:
                 pass
