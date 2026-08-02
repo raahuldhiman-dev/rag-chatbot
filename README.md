@@ -11,7 +11,7 @@ Retrieval-Augmented Generation (RAG) document Q&A chatbot. Upload PDFs / TXT / M
 - Semantic retrieval over a persistent ChromaDB vector store
 - Grounded answers with inline source citations `[filename | p.N]`
 - Conversation history support
-- Web UI (chat + document manager) served by FastAPI
+- Web UI (chat + document manager + settings tab) served by FastAPI
 - Pluggable LLM providers: OpenAI, Google Gemini, Anthropic Claude, xAI Grok, Groq (Llama), Ollama (local)
 - Graceful "no relevant context" handling
 
@@ -47,6 +47,8 @@ Set `OPENAI_API_KEY` via the environment or a `.env` file.
 | `GET` | `/documents` | List uploaded documents |
 | `DELETE` | `/documents/{doc_id}` | Delete a document |
 | `POST` | `/chat` | Ask a question `{question, history?}` |
+| `GET` | `/settings` | Current provider, models, and configured status (no keys) |
+| `PUT` | `/settings` | Update provider / models / API keys `{llm_provider?, models?, api_keys?}` |
 
 ## Configuration (`.env`)
 
@@ -69,6 +71,10 @@ Set `OPENAI_API_KEY` via the environment or a `.env` file.
 Example: `LLM_PROVIDER=anthropic` + `ANTHROPIC_API_KEY=...` switches the chat backend to Claude.
 Ollama needs no API key — just run `ollama serve` locally (see `http://localhost:11434/v1`).
 `GET /health` reports the active provider and which providers are configured.
+
+The web UI's **Settings** tab lets you switch the active provider, edit models, and add
+API keys at runtime — changes apply immediately (persisted to `.env`). Keys are write-only:
+they are never returned by the API.
 
 ## Tests
 

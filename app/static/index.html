@@ -23,7 +23,12 @@
 
   <main class="layout">
     <aside class="sidebar">
-      <section class="panel">
+      <nav class="tabs">
+        <button class="tab active" data-tab="docs">Documents</button>
+        <button class="tab" data-tab="settings">Settings</button>
+      </nav>
+
+      <section id="docsPanel" class="panel">
         <div class="panel-head">
           <h2>Documents</h2>
           <label class="upload-btn" for="fileInput">
@@ -37,6 +42,17 @@
         <ul id="docList" class="doc-list">
           <li class="empty">No documents yet.</li>
         </ul>
+      </section>
+
+      <section id="settingsPanel" class="panel" hidden>
+        <div class="panel-head">
+          <h2>Settings</h2>
+        </div>
+        <label class="field-label" for="providerSelect">Active provider</label>
+        <select id="providerSelect" class="field"></select>
+        <div id="providerCards" class="provider-cards"></div>
+        <button id="saveSettings" class="upload-btn">Save settings</button>
+        <p id="settingsMsg" class="settings-msg"></p>
       </section>
     </aside>
 

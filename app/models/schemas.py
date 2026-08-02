@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from pydantic import BaseModel
 
@@ -30,3 +30,9 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     answer: str
     sources: List[ChatSource]
+
+
+class SettingsUpdate(BaseModel):
+    llm_provider: Optional[str] = None
+    models: Optional[Dict[str, str]] = None
+    api_keys: Optional[Dict[str, str]] = None
