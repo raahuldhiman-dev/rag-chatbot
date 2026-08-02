@@ -1,9 +1,14 @@
 /* ---------- API ---------- */
 const api = {
+  _err(res, msg) {
+    const err = new Error(msg);
+    err.status = res.status;
+    return err;
+  },
   async me() {
     const res = await fetch("/auth/me");
     if (res.status === 401) return null;
-    if (!res.ok) throw new Error("Could not load session");
+    if (!res.ok) throw this._err(res, "Could not load session");
     return res.json();
   },
   async authProviders() {
@@ -16,19 +21,22 @@ const api = {
   },
   async documents() {
     const res = await fetch("/documents");
-    if (!res.ok) throw new Error("Could not load documents");
+    if (!res.ok) throw this._err(res, "Could not load documents");
     return res.json();
   },
   async upload(file) {
     const form = new FormData();
     form.append("file", file);
     const res = await fetch("/documents", { method: "POST", body: form });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Upload failed");
+    if (!res.ok) {
+      const detail = (await res.json().catch(() => ({}))).detail;
+      throw this._err(res, detail || "Upload failed");
+    }
     return res.json();
   },
   async remove(docId) {
     const res = await fetch(`/documents/${docId}`, { method: "DELETE" });
-    if (!res.ok) throw new Error("Delete failed");
+    if (!res.ok) throw this._err(res, "Delete failed");
   },
   async chat(question, sessionId) {
     const res = await fetch("/chat", {
@@ -37,33 +45,28 @@ const api = {
       body: JSON.stringify({ question, session_id: sessionId }),
     });
     if (!res.ok) {
-      const detail = await res.json().catch(() => ({}));
-      throw new Error(detail.detail || "Chat request failed");
+      const detail = (await res.json().catch(() => ({}))).detail;
+      throw this._err(res, detail || "Chat request failed");
     }
     return res.json();
   },
   async sessions() {
     const res = await fetch("/chat/sessions");
-    if (!res.ok) throw new Error("Could not load conversations");
-    return res.json();
-  },
-  async createSession() {
-    const res = await fetch("/chat/sessions", { method: "POST" });
-    if (!res.ok) throw new Error("Could not create conversation");
+    if (!res.ok) throw this._err(res, "Could not load conversations");
     return res.json();
   },
   async sessionMessages(id) {
     const res = await fetch(`/chat/sessions/${id}/messages`);
-    if (!res.ok) throw new Error("Could not load messages");
+    if (!res.ok) throw this._err(res, "Could not load messages");
     return res.json();
   },
   async removeSession(id) {
     const res = await fetch(`/chat/sessions/${id}`, { method: "DELETE" });
-    if (!res.ok) throw new Error("Delete failed");
+    if (!res.ok) throw this._err(res, "Delete failed");
   },
   async settings() {
     const res = await fetch("/settings");
-    if (!res.ok) throw new Error("Could not load settings");
+    if (!res.ok) throw this._err(res, "Could not load settings");
     return res.json();
   },
   async updateSettings(payload) {
@@ -72,7 +75,10 @@ const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) throw new Error((await res.json()).detail || "Save failed");
+    if (!res.ok) {
+      const detail = (await res.json().catch(() => ({}))).detail;
+      throw this._err(res, detail || "Save failed");
+    }
     return res.json();
   },
 };
@@ -97,6 +103,7 @@ const statusText = document.getElementById("statusText");
 const statusEl = document.getElementById("status");
 const themeToggle = document.getElementById("themeToggle");
 const userAvatar = document.getElementById("userAvatar");
+const userAvatarLetter = document.getElementById("userAvatarLetter");
 const userName = document.getElementById("userName");
 const logoutBtn = document.getElementById("logoutBtn");
 const chatTitle = document.getElementById("chatTitle");
@@ -109,6 +116,7 @@ const sessionList = document.getElementById("sessionList");
 const sessionCount = document.getElementById("sessionCount");
 const providerSelect = document.getElementById("providerSelect");
 const providerCards = document.getElementById("providerCards");
+const temperatureInput = document.getElementById("temperatureInput");
 const saveBtn = document.getElementById("saveSettings");
 const settingsMsg = document.getElementById("settingsMsg");
 
@@ -218,6 +226,8 @@ async function handleLogout() {
 logoutBtn.addEventListener("click", handleLogout);
 
 async function showLogin() {
+  currentUser = null;
+  currentSessionId = null;
   app.hidden = true;
   login.hidden = false;
   try {
@@ -228,16 +238,31 @@ async function showLogin() {
   }
 }
 
+function handleAuthError(err) {
+  if (err && err.status === 401) {
+    showLogin();
+    return true;
+  }
+  return false;
+}
+
 function showApp(user) {
   login.hidden = true;
   app.hidden = false;
   currentUser = user;
   userName.textContent = user.name || user.email;
   userName.title = user.email;
-  if (user.avatar_url) userAvatar.src = user.avatar_url;
-  else {
-    userAvatar.src = "";
-    userAvatar.textContent = (user.name || user.email)[0].toUpperCase();
+  const letter = (user.name || user.email)[0].toUpperCase();
+  if (user.avatar_url) {
+    userAvatar.hidden = false;
+    userAvatar.src = user.avatar_url;
+    userAvatar.alt = letter;
+    userAvatarLetter.hidden = true;
+  } else {
+    userAvatar.hidden = true;
+    userAvatar.removeAttribute("src");
+    userAvatarLetter.textContent = letter;
+    userAvatarLetter.hidden = false;
   }
   initApp();
 }
@@ -358,6 +383,7 @@ async function loadDocs() {
       docList.appendChild(li);
     }
   } catch (err) {
+    if (handleAuthError(err)) return;
     docList.innerHTML = `<li class="empty">${escapeHtml(err.message)}</li>`;
   }
 }
@@ -368,6 +394,7 @@ async function handleUpload(files) {
       const result = await api.upload(file);
       toast(`Indexed ${result.filename} (${result.chunk_count} chunks)`, "ok");
     } catch (err) {
+      if (handleAuthError(err)) return;
       toast(`Could not upload ${file.name}: ${err.message}`, "err");
     }
   }
@@ -387,12 +414,13 @@ fileInput.addEventListener("change", () => {
 });
 
 let dragDepth = 0;
+window.addEventListener("dragenter", (e) => {
+  e.preventDefault();
+  dragDepth++;
+  dropOverlay.hidden = false;
+});
 window.addEventListener("dragover", (e) => {
   e.preventDefault();
-  if (!dragDepth) {
-    dropOverlay.hidden = false;
-  }
-  dragDepth++;
 });
 window.addEventListener("dragleave", () => {
   dragDepth = Math.max(0, dragDepth - 1);
@@ -414,6 +442,7 @@ docList.addEventListener("click", async (e) => {
     await api.remove(btn.dataset.id);
     toast("Document deleted", "ok");
   } catch (err) {
+    if (handleAuthError(err)) return;
     toast(`Could not delete: ${err.message}`, "err");
   }
   loadDocs();
@@ -436,7 +465,9 @@ async function handleChat(text) {
     currentSessionTitle = chatTitle.textContent;
     thinking.querySelector(".bubble").innerHTML =
       escapeHtml(result.answer) + renderSources(result.sources);
+    if (!historyPanel.hidden) loadSessions();
   } catch (err) {
+    if (handleAuthError(err)) return;
     thinking.querySelector(".bubble").textContent = "Something went wrong: " + err.message;
   } finally {
     typing = false;
@@ -459,6 +490,13 @@ question.addEventListener("input", () => {
   question.style.height = Math.min(question.scrollHeight, 160) + "px";
 });
 
+question.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    composer.requestSubmit();
+  }
+});
+
 welcome.addEventListener("click", (e) => {
   const chip = e.target.closest(".chip");
   if (!chip) return;
@@ -468,7 +506,6 @@ welcome.addEventListener("click", (e) => {
 
 /* ---------- Sessions / History ---------- */
 function resetChatView(title) {
-  history = null;
   currentSessionId = null;
   currentSessionTitle = title || "New chat";
   chatTitle.textContent = currentSessionTitle;
@@ -477,16 +514,9 @@ function resetChatView(title) {
   question.focus();
 }
 
-newChatBtn.addEventListener("click", async () => {
-  try {
-    const session = await api.createSession();
-    currentSessionId = session.id;
-    resetChatView(session.title);
-    toast("Started a new conversation", "ok");
-    if (!historyPanel.hidden) loadSessions();
-  } catch (err) {
-    toast(err.message, "err");
-  }
+newChatBtn.addEventListener("click", () => {
+  resetChatView("New chat");
+  if (!historyPanel.hidden) loadSessions();
 });
 
 async function loadSessions() {
@@ -517,6 +547,7 @@ async function loadSessions() {
       sessionList.appendChild(li);
     }
   } catch (err) {
+    if (handleAuthError(err)) return;
     sessionList.innerHTML = `<li class="empty">${escapeHtml(err.message)}</li>`;
   }
 }
@@ -537,6 +568,7 @@ async function openSession(id) {
     );
     if (msgs.length === 0) messages.appendChild(welcome);
   } catch (err) {
+    if (handleAuthError(err)) return;
     toast(err.message, "err");
   }
 }
@@ -549,6 +581,7 @@ sessionList.addEventListener("click", async (e) => {
       if (del.dataset.id === currentSessionId) resetChatView("New chat");
       loadSessions();
     } catch (err) {
+      if (handleAuthError(err)) return;
       toast(err.message, "err");
     }
     return;
@@ -597,7 +630,8 @@ async function loadSettings() {
   try {
     settingsState = await api.settings();
     renderSettings();
-  } catch {
+  } catch (err) {
+    if (handleAuthError(err)) return;
     settingsMsg.className = "settings-msg err";
     settingsMsg.textContent = "Could not load settings.";
   }
@@ -637,6 +671,7 @@ function renderSettings() {
     `;
     providerCards.appendChild(card);
   }
+  temperatureInput.value = settingsState.temperature ?? 0.2;
   settingsMsg.className = "settings-msg";
   settingsMsg.textContent = "";
 }
@@ -659,12 +694,14 @@ async function saveSettings() {
       llm_provider: providerSelect.value,
       models,
       api_keys: apiKeys,
+      temperature: Number(temperatureInput.value),
     });
     renderSettings();
     settingsMsg.className = "settings-msg ok";
     settingsMsg.textContent = `Saved — active provider: ${PROVIDER_META[settingsState.llm_provider].label}`;
     toast("Settings saved", "ok");
   } catch (err) {
+    if (handleAuthError(err)) return;
     settingsMsg.className = "settings-msg err";
     settingsMsg.textContent = err.message;
     toast("Could not save settings", "err");

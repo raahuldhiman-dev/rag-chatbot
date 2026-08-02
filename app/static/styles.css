@@ -64,6 +64,8 @@
 /* ---------- Base ---------- */
 * { box-sizing: border-box; }
 
+[hidden] { display: none !important; }
+
 html, body { height: 100%; }
 
 body {
@@ -354,6 +356,9 @@ h1, h2, h3 { font-family: var(--font-display); }
 }
 .provider-card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 4px 16px var(--glow); }
 
+.settings-group { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
+.field-hint { font-weight: 500; color: var(--text-3); }
+
 .provider-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
 .provider-card-name { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
 .provider-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
@@ -511,9 +516,14 @@ h1, h2, h3 { font-family: var(--font-display); }
   opacity: 0;
   transition: var(--transition);
 }
-.message:hover .copy-btn { opacity: 1; }
+.message:hover .copy-btn,
+.message:focus-within .copy-btn { opacity: 1; }
 .copy-btn:hover { color: var(--text); background: var(--surface-3); }
 .copy-btn.copied { color: var(--ok); opacity: 1; }
+
+@media (hover: none) {
+  .copy-btn { opacity: 1; }
+}
 
 /* Typing indicator */
 .typing { display: inline-flex; align-items: center; gap: 5px; padding: 4px 2px; }
@@ -687,7 +697,8 @@ h1, h2, h3 { font-family: var(--font-display); }
 /* ---------- User chip ---------- */
 .user-chip { display: flex; align-items: center; gap: 8px; padding-left: 10px; border-left: 1px solid var(--border); }
 
-#userAvatar {
+#userAvatar,
+.user-avatar-letter {
   width: 30px;
   height: 30px;
   border-radius: 50%;
@@ -699,8 +710,9 @@ h1, h2, h3 { font-family: var(--font-display); }
   font-size: 13px;
   font-weight: 700;
   border: 2px solid var(--border-strong);
-  object-fit: cover;
+  flex-shrink: 0;
 }
+#userAvatar { object-fit: cover; }
 .user-name { font-size: 13px; font-weight: 600; max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- Chat header ---------- */
@@ -744,6 +756,10 @@ h1, h2, h3 { font-family: var(--font-display); }
 
 @media (max-width: 720px) {
   .user-name { display: none; }
+}
+
+@media (max-width: 640px) {
+  .status { display: none; }
 }
 
 /* ---------- Drop overlay ---------- */
