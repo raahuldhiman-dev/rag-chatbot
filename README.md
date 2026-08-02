@@ -2,7 +2,7 @@
 
 Retrieval-Augmented Generation (RAG) document Q&A chatbot. Upload PDFs / TXT / Markdown files, then ask questions and get grounded answers with source citations.
 
-**Stack:** Python · FastAPI · ChromaDB (vector store) · OpenAI (embeddings + GPT) · Docker · GitHub Actions
+**Stack:** Python · FastAPI · ChromaDB (vector store) · multi-provider LLM (OpenAI, Gemini, Claude, Grok, Groq, Ollama) · Docker · GitHub Actions
 
 ## Features
 
@@ -12,6 +12,7 @@ Retrieval-Augmented Generation (RAG) document Q&A chatbot. Upload PDFs / TXT / M
 - Grounded answers with inline source citations `[filename | p.N]`
 - Conversation history support
 - Web UI (chat + document manager) served by FastAPI
+- Pluggable LLM providers: OpenAI, Google Gemini, Anthropic Claude, xAI Grok, Groq (Llama), Ollama (local)
 - Graceful "no relevant context" handling
 
 ## Quick Start (local)
@@ -51,13 +52,23 @@ Set `OPENAI_API_KEY` via the environment or a `.env` file.
 
 | Variable | Default | Description |
 |---|---|---|
-| `OPENAI_API_KEY` | — | OpenAI API key |
-| `EMBEDDING_MODEL` | `text-embedding-3-small` | Embeddings model |
-| `LLM_MODEL` | `gpt-4o-mini` | Chat model |
+| `LLM_PROVIDER` | `openai` | `openai`, `gemini`, `anthropic`, `grok`, `groq`, or `ollama` |
+| `OPENAI_API_KEY` / `OPENAI_MODEL` | — / `gpt-4o-mini` | OpenAI provider |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | — / `gemini-2.5-flash` | Google Gemini provider |
+| `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | — / `claude-sonnet-4-5` | Anthropic Claude provider |
+| `XAI_API_KEY` / `XAI_MODEL` | — / `grok-4` | xAI Grok provider |
+| `GROQ_API_KEY` / `GROQ_MODEL` | — / `llama-3.3-70b-versatile` | Groq (Llama) provider |
+| `OLLAMA_MODEL` | `llama3.1` | Ollama local model (`http://localhost:11434`) |
+| `EMBEDDING_MODEL` | `text-embedding-3-small` | Embeddings model (OpenAI) |
+| `LLM_TEMPERATURE` | `0.2` | Generation temperature |
 | `CHUNK_SIZE` | `800` | Target tokens per chunk |
 | `CHUNK_OVERLAP` | `150` | Overlap between chunks |
 | `TOP_K` | `4` | Retrieved chunks per query |
 | `CHROMA_PATH` | `data/chroma` | Vector store directory |
+
+Example: `LLM_PROVIDER=anthropic` + `ANTHROPIC_API_KEY=...` switches the chat backend to Claude.
+Ollama needs no API key — just run `ollama serve` locally (see `http://localhost:11434/v1`).
+`GET /health` reports the active provider and which providers are configured.
 
 ## Tests
 
@@ -77,6 +88,7 @@ app/
 ├── api/                  # /documents and /chat routers
 ├── core/                 # chunks, embeddings, vectorstore, ingestion, retrieval, generator, rag
 ├── models/               # request/response schemas
+├── providers/            # LLM provider abstraction (openai, gemini, anthropic, grok, groq, ollama)
 └── static/               # web UI
 tests/                    # offline unit + endpoint tests
 ```

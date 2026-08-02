@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends
 
 from ..config import settings
-from ..core.generator import LLMClient
 from ..core.rag import answer_question
 from ..core.vectorstore import VectorStore
 from ..dependencies import get_llm, get_vectorstore
 from ..models.schemas import ChatRequest, ChatResponse
+from ..providers.base import LLMProvider
 
 router = APIRouter(tags=["chat"])
 
@@ -14,7 +14,7 @@ router = APIRouter(tags=["chat"])
 def chat(
     req: ChatRequest,
     store: VectorStore = Depends(get_vectorstore),
-    llm: LLMClient = Depends(get_llm),
+    llm: LLMProvider = Depends(get_llm),
 ) -> ChatResponse:
     result = answer_question(
         store,

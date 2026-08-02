@@ -171,7 +171,9 @@ async function init() {
     const res = await fetch("/health");
     const data = await res.json();
     setStatus(
-      data.llm_configured ? "ready" : "running · add OPENAI_API_KEY to chat",
+      data.llm_configured
+        ? `ready · ${data.provider}`
+        : "running · add API key to chat",
       data.llm_configured ? "ok" : ""
     );
   } catch {

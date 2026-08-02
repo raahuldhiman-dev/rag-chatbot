@@ -1,6 +1,6 @@
 from typing import Optional
 
-from .generator import LLMClient
+from ..providers.base import LLMProvider
 from .vectorstore import VectorStore
 
 NO_CONTEXT_MESSAGE = (
@@ -10,7 +10,7 @@ NO_CONTEXT_MESSAGE = (
 
 def answer_question(
     vectorstore: VectorStore,
-    llm: LLMClient,
+    llm: LLMProvider,
     question: str,
     top_k: int = 4,
     history: Optional[list[dict]] = None,
