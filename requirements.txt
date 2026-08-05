@@ -8,6 +8,7 @@ google-genai>=0.5
 python-dotenv>=1.0
 pydantic-settings>=2.2
 chromadb==0.6.3
+posthog>=2.4.0,<3.0.0
 pypdf>=4.0
 tiktoken>=0.7
 sqlalchemy>=2.0
