@@ -35,6 +35,14 @@ class Settings(BaseSettings):
     max_question_chars: int = 4000
     max_filename_chars: int = 255
 
+    # LLM-suggested questions after upload
+    suggested_questions_count: int = 4
+    suggestion_timeout_seconds: int = 30
+
+    # Automatic failover between the user's configured providers on quota errors
+    failover_enabled: bool = True
+    failover_quota_ttl_seconds: int = 120
+
     # Defaults applied to new users
     default_provider: str = "openai"
     default_temperature: float = 0.2

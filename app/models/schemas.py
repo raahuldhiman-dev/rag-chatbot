@@ -10,12 +10,14 @@ class DocumentSummary(BaseModel):
     doc_id: str
     filename: str
     chunk_count: int
+    suggested_questions: List[str] = []
 
 
 class UploadResponse(BaseModel):
     doc_id: str
     filename: str
     chunk_count: int
+    suggested_questions: List[str] = []
 
 
 class ChatSource(BaseModel):
@@ -44,6 +46,10 @@ class ChatResponse(BaseModel):
     sources: List[ChatSource]
     session_id: Optional[str] = None
     title: Optional[str] = None
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    saved_memory: Optional[str] = None
+    memory_count: Optional[int] = None
 
 
 class SettingsUpdate(BaseModel):

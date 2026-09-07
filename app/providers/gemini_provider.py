@@ -41,24 +41,33 @@ class GeminiProvider(LLMProvider):
         history: Optional[list[dict]] = None,
         max_history_turns: int = 6,
     ) -> str:
+        parts = build_prompt_parts(question, chunks, history, max_history_turns)
+        messages = [{"role": "system", "content": parts["system"]}]
+        messages.extend(parts["history"])
+        messages.append({"role": "user", "content": parts["user"]})
+        return self.complete_freeform(messages)
+
+    def complete_freeform(self, messages: list[dict]) -> str:
         if not self.client:
             raise RuntimeError(
                 self._import_error or "Gemini API key is not configured"
             )
         from google import genai
 
-        parts = build_prompt_parts(question, chunks, history, max_history_turns)
+        system = ""
         contents = []
-        for turn in parts["history"]:
+        for turn in messages:
+            if turn.get("role") == "system":
+                system = (system + "\n" + turn.get("content", "")).strip()
+                continue
             role = _ROLE_MAP.get(turn.get("role", "user"), "user")
             contents.append({"role": role, "parts": [{"text": turn.get("content", "")}]})
-        contents.append({"role": "user", "parts": [{"text": parts["user"]}]})
+        config = {"temperature": self.temperature}
+        if system:
+            config["system_instruction"] = system
         response = self.client.models.generate_content(
             model=self.model,
             contents=contents,
-            config=genai.types.GenerateContentConfig(
-                system_instruction=parts["system"],
-                temperature=self.temperature,
-            ),
+            config=genai.types.GenerateContentConfig(**config),
         )
         return response.text or ""

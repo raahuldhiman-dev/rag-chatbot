@@ -92,6 +92,14 @@
             </svg>
             History
           </button>
+          <button class="tab" role="tab" data-tab="memory" aria-selected="false">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a4 4 0 0 1 4 4 4 4 0 0 1 4 4c0 1.5-.6 2.8-1.5 3.7" />
+              <path d="M4 10a4 4 0 0 1 4-4 4 4 0 0 1 4-4M9 22h6" />
+              <path d="M12 14a4 4 0 0 1 4 4v2H8v-2a4 4 0 0 1 4-4z" />
+            </svg>
+            Memory
+          </button>
           <button class="tab" role="tab" data-tab="settings" aria-selected="false">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
@@ -129,6 +137,25 @@
           </ul>
         </section>
 
+        <section id="memoryPanel" class="panel" hidden>
+          <div class="panel-head">
+            <h2>Memory</h2>
+            <span id="memoryCount" class="count-badge" hidden>0</span>
+          </div>
+          <p class="panel-hint">
+            Facts you tell the assistant with “remember that …” are kept and used in later conversations.
+          </p>
+          <form id="memoryAddForm" class="memory-add">
+            <input id="memoryInput" class="field" type="text" maxlength="600"
+              placeholder="Add a fact to remember…" spellcheck="false" aria-label="New memory" />
+            <button type="submit" class="btn btn-primary" aria-label="Add memory">Add</button>
+          </form>
+          <ul id="memoryList" class="doc-list">
+            <li class="empty">No memories yet.</li>
+          </ul>
+          <button id="clearMemoriesBtn" class="btn btn-ghost btn-sm btn-block" hidden>Clear all memories</button>
+        </section>
+
         <section id="settingsPanel" class="panel" hidden>
           <div class="panel-head">
             <h2>Settings</h2>
@@ -164,8 +191,8 @@
               </svg>
             </div>
             <h2>Chat with your documents</h2>
-            <p>Upload PDF, TXT, or Markdown files, then ask anything — every answer is grounded in your documents with cited sources.</p>
-            <div class="suggestions">
+            <p>Upload PDF, TXT, or Markdown files, then ask anything — every answer is grounded in your documents with cited sources. Say “remember that …” and the assistant will hold onto it across conversations.</p>
+            <div id="suggestions" class="suggestions">
               <button class="chip" data-prompt="Summarize the key points of my documents.">Summarize key points</button>
               <button class="chip" data-prompt="List the documents I uploaded and what each one covers.">What's in my files?</button>
               <button class="chip" data-prompt="Find details, numbers, and policies across my documents.">Find details</button>

@@ -292,6 +292,31 @@ h1, h2, h3 { font-family: var(--font-display); }
 .doc-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .doc-chunks { font-size: 11.5px; color: var(--text-3); }
 
+.panel-hint { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-3); }
+
+.memory-add { display: flex; gap: 8px; }
+.memory-add .field { flex: 1; }
+
+.memory-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  animation: fadeInUp 0.25s ease both;
+}
+.memory-item .memory-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.memory-item .icon-btn { flex-shrink: 0; margin-top: -2px; }
+
 .doc-del {
   display: inline-flex;
   align-items: center;
@@ -495,6 +520,80 @@ h1, h2, h3 { font-family: var(--font-display); }
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   box-shadow: var(--shadow);
+}
+
+/* Formatted answers (markdown + citations) */
+.bubble p { margin: 6px 0; }
+.bubble > p:first-child,
+.bubble > ul:first-child,
+.bubble > ol:first-child,
+.bubble > blockquote:first-child,
+.bubble > pre:first-child,
+.bubble > h2:first-child,
+.bubble > h3:first-child,
+.bubble > h4:first-child { margin-top: 0; }
+.bubble > p:last-child,
+.bubble > ul:last-child,
+.bubble > ol:last-child,
+.bubble > blockquote:last-child,
+.bubble > pre:last-child,
+.bubble > h2:last-child,
+.bubble > h3:last-child,
+.bubble > h4:last-child { margin-bottom: 0; }
+.bubble h2 { font-size: 16px; margin: 12px 0 6px; line-height: 1.35; letter-spacing: -0.02em; }
+.bubble h3 { font-size: 15px; margin: 12px 0 6px; line-height: 1.35; letter-spacing: -0.02em; }
+.bubble h4 { font-size: 14px; margin: 10px 0 4px; line-height: 1.35; }
+.bubble ul,
+.bubble ol { margin: 6px 0; padding-left: 20px; }
+.bubble li { margin: 3px 0; }
+.bubble blockquote {
+  margin: 8px 0;
+  padding: 6px 12px;
+  border-left: 3px solid var(--accent);
+  background: var(--surface-2);
+  border-radius: 6px;
+  color: var(--text-2);
+}
+.bubble code {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 1px 5px;
+  font-size: 12.5px;
+  font-family: ui-monospace, "Cascadia Code", Consolas, "Liberation Mono", monospace;
+}
+.bubble pre {
+  margin: 8px 0;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.bubble pre code { background: transparent; border: 0; padding: 0; }
+.bubble .cite {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  vertical-align: baseline;
+  padding: 1px 9px;
+  margin: 0 2px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+  cursor: default;
+}
+.bubble .cite .cite-page { color: var(--text-2); font-weight: 600; }
+.bubble .answer-by {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+  font-size: 11px;
+  color: var(--text-3);
 }
 
 .msg-meta { display: flex; align-items: center; gap: 10px; margin-top: 5px; padding: 0 4px; }

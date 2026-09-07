@@ -26,6 +26,39 @@ class VectorStore:
             name=collection,
             metadata={"hnsw:space": "cosine"},
         )
+        self._dim: Optional[int] = None
+
+    @property
+    def embedding_dim(self) -> Optional[int]:
+        """Dimension of the vectors actually stored in this collection.
+
+        The dimension is resolved from persisted collection metadata first,
+        then sampled from a stored vector, then recorded so it is stable for
+        startup migrations.
+        """
+        if self._dim is not None:
+            return self._dim
+        meta = self._collection.metadata or {}
+        if meta.get("embedding_dim"):
+            self._dim = int(meta["embedding_dim"])
+            return self._dim
+        if self._collection.count() == 0:
+            return None
+        try:
+            result = self._collection.get(include=["embeddings"], limit=1)
+        except Exception:
+            return None
+        result = self._collection.get(include=["embeddings"], limit=1)
+        emb = result.get("embeddings")
+        if emb is not None and len(emb):
+            self._dim = len(emb[0])
+            try:
+                self._collection.modify(
+                    metadata={**dict(meta), "embedding_dim": self._dim}
+                )
+            except Exception:
+                pass
+        return self._dim
 
     def _embed(self, texts: list[str]):
         if self._embedding_function is None:

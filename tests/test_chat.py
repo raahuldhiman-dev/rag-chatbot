@@ -88,3 +88,32 @@ def test_chat_persists_to_conversation(client):
 def test_documents_requires_auth(plain_client):
     assert plain_client.get("/documents").status_code == 401
     assert plain_client.get("/settings").status_code == 401
+
+
+class _FailingLLM:
+    def is_configured(self) -> bool:
+        return True
+
+    def complete(self, question, chunks, history=None, max_history_turns=6) -> str:
+        raise Exception(
+            "429 RESOURCE_EXHAUSTED. Quota exceeded for metric "
+            "generativelanguage.googleapis.com/generate_content_free_tier_requests"
+        )
+
+
+def test_chat_quota_error_is_friendly(client):
+    from app.core.failover import is_quota_error
+
+    store = _FakeStore([RetrievedChunk("token", {"filename": "policy.txt"})])
+    with _authed(store, client):
+        app.dependency_overrides[get_user_llm] = lambda: _FailingLLM()
+        try:
+            resp = client.post("/chat", json={"question": "hello"})
+        finally:
+            app.dependency_overrides[get_user_llm] = lambda: FakeLLM()
+    assert resp.status_code == 429
+    assert "rate-limited" in resp.json()["detail"]
+
+    assert is_quota_error(Exception("429 quota exceeded"))
+    assert is_quota_error(Exception("RESOURCE_EXHAUSTED"))
+    assert not is_quota_error(Exception("boom"))

@@ -37,24 +37,35 @@ class AnthropicProvider(LLMProvider):
         history: Optional[list[dict]] = None,
         max_history_turns: int = 6,
     ) -> str:
+        parts = build_prompt_parts(question, chunks, history, max_history_turns)
+        messages = [{"role": "system", "content": parts["system"]}]
+        messages.extend(parts["history"])
+        messages.append({"role": "user", "content": parts["user"]})
+        return self.complete_freeform(messages)
+
+    def complete_freeform(self, messages: list[dict]) -> str:
         if not self.client:
             raise RuntimeError(
                 self._import_error or "Anthropic API key is not configured"
             )
-        parts = build_prompt_parts(question, chunks, history, max_history_turns)
-        messages = []
-        for turn in parts["history"]:
+        system = ""
+        api_messages = []
+        for turn in messages:
             role = turn.get("role", "user")
+            if role == "system":
+                system = (system + "\n" + turn.get("content", "")).strip()
+                continue
             if role not in ("user", "assistant"):
                 role = "user"
-            messages.append({"role": role, "content": turn.get("content", "")})
-        messages.append({"role": "user", "content": parts["user"]})
+            api_messages.append({"role": role, "content": turn.get("content", "")})
+        if not api_messages:
+            api_messages.append({"role": "user", "content": "(no input)"})
         response = self.client.messages.create(
             model=self.model,
-            system=parts["system"],
+            system=system or None,
             max_tokens=1024,
             temperature=self.temperature,
-            messages=messages,
+            messages=api_messages,
         )
         return "".join(
             block.text for block in response.content if getattr(block, "type", "") == "text"

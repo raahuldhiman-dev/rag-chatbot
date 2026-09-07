@@ -65,7 +65,7 @@ class UserSettings(Base):
     gemini_model = Column(String, default="gemini-2.5-flash")
     anthropic_model = Column(String, default="claude-sonnet-4-5")
     xai_model = Column(String, default="grok-4")
-    groq_model = Column(String, default="llama-3.3-70b-versatile")
+    groq_model = Column(String, default="qwen/qwen3.8-27b")
     ollama_model = Column(String, default="llama3.1")
     openai_key_enc = Column(Text, nullable=True)
     gemini_key_enc = Column(Text, nullable=True)
@@ -83,6 +83,7 @@ class ChatSession(Base):
     id = Column(String, primary_key=True, default=lambda: str(uuid4()))
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     title = Column(String, default="New chat")
+    summary = Column(Text, nullable=True)
     created_at = Column(DateTime, default=utcnow)
 
     messages = relationship(
@@ -103,6 +104,30 @@ class ChatMessage(Base):
     created_at = Column(DateTime, default=utcnow)
 
     session = relationship("ChatSession", back_populates="messages")
+
+
+class DocumentQuestions(Base):
+    """LLM-suggested starter questions for a user's uploaded document."""
+
+    __tablename__ = "document_questions"
+
+    user_id = Column(Integer, ForeignKey("users.id"), primary_key=True)
+    doc_id = Column(String, primary_key=True)
+    questions = Column(Text, nullable=True)  # JSON-encoded list[str]
+    created_at = Column(DateTime, default=utcnow)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class UserMemory(Base):
+    """Long-term facts the user asks the assistant to remember."""
+
+    __tablename__ = "user_memories"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    memory = Column(Text, nullable=False)
+    embedding = Column(Text, nullable=True)  # JSON-encoded list[float]
+    created_at = Column(DateTime, default=utcnow)
 
 
 Base.metadata.create_all(engine)

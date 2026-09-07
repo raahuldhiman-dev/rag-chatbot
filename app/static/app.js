@@ -81,6 +81,31 @@ const api = {
     const res = await tfetch(`/chat/sessions/${id}`, { method: "DELETE" });
     if (!res.ok) throw this._err(res, "Delete failed");
   },
+  async memories() {
+    const res = await tfetch("/memory");
+    if (!res.ok) throw this._err(res, "Could not load memories");
+    return res.json();
+  },
+  async addMemory(text) {
+    const res = await tfetch("/memory", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ memory: text }),
+    });
+    if (!res.ok) {
+      const detail = (await res.json().catch(() => ({}))).detail;
+      throw this._err(res, detail || "Could not add memory");
+    }
+    return res.json();
+  },
+  async removeMemory(id) {
+    const res = await tfetch(`/memory/${id}`, { method: "DELETE" });
+    if (!res.ok) throw this._err(res, "Delete failed");
+  },
+  async clearMemories() {
+    const res = await tfetch("/memory", { method: "DELETE" });
+    if (!res.ok) throw this._err(res, "Could not clear memories");
+  },
   async settings() {
     const res = await tfetch("/settings");
     if (!res.ok) throw this._err(res, "Could not load settings");
@@ -110,6 +135,7 @@ const docList = document.getElementById("docList");
 const docCount = document.getElementById("docCount");
 const messages = document.getElementById("messages");
 const welcome = document.getElementById("welcome");
+const suggestions = document.getElementById("suggestions");
 const fileInput = document.getElementById("fileInput");
 const dropzone = document.getElementById("dropzone");
 const dropOverlay = document.getElementById("dropOverlay");
@@ -128,9 +154,15 @@ const newChatBtn = document.getElementById("newChatBtn");
 
 const docsPanel = document.getElementById("docsPanel");
 const historyPanel = document.getElementById("historyPanel");
+const memoryPanel = document.getElementById("memoryPanel");
 const settingsPanel = document.getElementById("settingsPanel");
 const sessionList = document.getElementById("sessionList");
 const sessionCount = document.getElementById("sessionCount");
+const memoryList = document.getElementById("memoryList");
+const memoryCount = document.getElementById("memoryCount");
+const memoryAddForm = document.getElementById("memoryAddForm");
+const memoryInput = document.getElementById("memoryInput");
+const clearMemoriesBtn = document.getElementById("clearMemoriesBtn");
 const providerSelect = document.getElementById("providerSelect");
 const providerCards = document.getElementById("providerCards");
 const temperatureInput = document.getElementById("temperatureInput");
@@ -363,6 +395,96 @@ function renderSources(sources) {
   </div>`;
 }
 
+/* ---------- Answer formatting ---------- */
+function formatInline(text) {
+  return text
+    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/__([^_]+)__/g, "<strong>$1</strong>")
+    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,:;]|$)/g, "$1<em>$2</em>")
+    .replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,:;]|$)/g, "$1<em>$2</em>");
+}
+
+function citeBadge(inner) {
+  const parts = inner.split("|").map((s) => s.trim()).filter(Boolean);
+  const name = parts[0] || "source";
+  const page = parts.slice(1).join(" | ").replace(/^p\./, "");
+  const pageHtml = page ? `<span class="cite-page">p.${escapeHtml(page)}</span>` : "";
+  return `<span class="cite" title="Source: ${escapeAttr(name)}"><span class="cite-name">${escapeHtml(name)}</span>${pageHtml}</span>`;
+}
+
+function renderAnswer(src) {
+  if (!src) return "";
+  const blocks = [];
+  let text = src.replace(/```(\w*)\s*\n?([\s\S]*?)```/g, (m, lang, code) => {
+    blocks.push(`<pre><code>${escapeHtml(code.replace(/\n$/, ""))}</code></pre>`);
+    return `\u0000CB${blocks.length - 1}\u0000`;
+  });
+
+  text = escapeHtml(text);
+
+  // Fenced blocks were protected above; guard inline-code spans from the
+  // citation pass by swapping backticks for placeholders.
+  const codes = [];
+  text = text.replace(/`[^`\n]+`/g, (m) => {
+    codes.push(`<code>${m.slice(1, -1)}</code>`);
+    return `\u0000IC${codes.length - 1}\u0000`;
+  });
+
+  // Citation badges: [filename | p.3] or [filename]
+  text = text.replace(/\[([^\]]+)\]/g, (m, inner) => citeBadge(inner));
+
+  // Blockquotes and headings before splitting into lines.
+  text = text.replace(/^&gt;\s?(.*)$/gm, "<blockquote>$1</blockquote>");
+  text = text.replace(/^###\s+(.*)$/gm, "<h4>$1</h4>");
+  text = text.replace(/^##\s+(.*)$/gm, "<h3>$1</h3>");
+  text = text.replace(/^#\s+(.*)$/gm, "<h2>$1</h2>");
+
+  const lines = text.split("\n");
+  const out = [];
+  let listTag = null;
+  let inList = false;
+  const closeList = () => {
+    if (inList) {
+      out.push(`</${listTag}>`);
+      inList = false;
+      listTag = null;
+    }
+  };
+  for (const line of lines) {
+    if (line === "") {
+      closeList();
+      continue;
+    }
+    const bullet = line.match(/^([-*+])\s+(.*)$/);
+    const numbered = line.match(/^(\d+)[.)]\s+(.*)$/);
+    if (bullet || numbered) {
+      const tag = bullet ? "ul" : "ol";
+      if (tag !== listTag) {
+        closeList();
+        listTag = tag;
+        inList = true;
+        out.push(`<${tag}>`);
+      }
+      out.push(`<li>${formatInline((bullet || numbered)[2].trim())}</li>`);
+      continue;
+    }
+    closeList();
+    if (line.startsWith("\u0000CB") || /^<h\d|<blockquote/.test(line)) {
+      out.push(line);
+      continue;
+    }
+    out.push(`<p>${formatInline(line.trim())}</p>`);
+  }
+  closeList();
+  text = out.join("");
+
+  // Restore protected spans and blocks.
+  text = text.replace(/\u0000IC(\d+)\u0000/g, (m, i) => codes[Number(i)]);
+  text = text.replace(/\u0000CB(\d+)\u0000/g, (m, i) => blocks[Number(i)]);
+  return text;
+}
+
 messages.addEventListener("click", async (e) => {
   const btn = e.target.closest(".copy-btn");
   if (!btn) return;
@@ -386,6 +508,7 @@ async function loadDocs() {
     const docs = await api.documents();
     docCount.hidden = docs.length === 0;
     docCount.textContent = docs.length;
+    updateWelcomeSuggestions(docs);
     if (!docs.length) {
       docList.innerHTML = '<li class="empty">No documents yet. Drop files above to get started.</li>';
       return;
@@ -412,6 +535,41 @@ async function loadDocs() {
     if (handleAuthError(err)) return;
     docList.innerHTML = `<li class="empty">${escapeHtml(err.message)}</li>`;
   }
+}
+
+function makeDocFallbackChips(doc) {
+  const name = doc.filename || "this document";
+  const short = name.length > 40 ? name.slice(0, 40) + "…" : name;
+  return `
+    <button class="chip" data-prompt="Summarize ${escapeAttr(name)}.">Summarize ${escapeHtml(short)}</button>
+    <button class="chip" data-prompt="What are the key points of ${escapeAttr(name)}?">Key points of ${escapeHtml(short)}</button>
+    <button class="chip" data-prompt="Tell me everything about ${escapeAttr(name)}.">Tell me everything</button>`;
+}
+
+function updateWelcomeSuggestions(docs) {
+  if (!suggestions) return;
+  suggestions.innerHTML = "";
+  if (!docs.length) {
+    suggestions.innerHTML = `
+      <button class="chip" data-prompt="Summarize the key points of my documents.">Summarize key points</button>
+      <button class="chip" data-prompt="List the documents I uploaded and what each one covers.">What's in my files?</button>
+      <button class="chip" data-prompt="Find details, numbers, and policies across my documents.">Find details</button>`;
+    return;
+  }
+  // Prefer LLM-analyzed questions from the newest doc that has them.
+  const doc = docs.find((d) => (d.suggested_questions || []).length) || docs[0];
+  const qs = (doc.suggested_questions || []).slice(0, 4);
+  if (qs.length) {
+    for (const q of qs) {
+      const btn = document.createElement("button");
+      btn.className = "chip";
+      btn.dataset.prompt = q;
+      btn.textContent = q;
+      suggestions.appendChild(btn);
+    }
+    return;
+  }
+  suggestions.innerHTML = makeDocFallbackChips(doc);
 }
 
 async function handleUpload(files) {
@@ -475,6 +633,27 @@ docList.addEventListener("click", async (e) => {
 });
 
 /* ---------- Chat ---------- */
+function friendlyChatError(err) {
+  if (!err || !err.message) return "Something went wrong.";
+  const low = (err.status ? err.status + " " : "") + err.message.toLowerCase();
+  if (err.status === 429 || /quota|rate.?limit|resource_exhausted|429/.test(low)) {
+    return (
+      "The AI provider is rate-limited or out of quota. " +
+      "Wait a bit and try again, or open Settings and switch provider / model."
+    );
+  }
+  if (/api key is not configured|missing api key/i.test(low)) {
+    return "No AI provider is configured for chat. Add your API key in Settings first.";
+  }
+  return "Something went wrong: " + err.message;
+}
+
+function answerBy(result) {
+  if (!result || !result.provider) return "";
+  const model = result.model ? ` · ${escapeHtml(result.model)}` : "";
+  return `<div class="answer-by">answered by ${escapeHtml(result.provider)}${model}</div>`;
+}
+
 async function handleChat(text) {
   typing = true;
   sendBtn.disabled = true;
@@ -490,11 +669,12 @@ async function handleChat(text) {
     chatTitle.textContent = result.title || "New chat";
     currentSessionTitle = chatTitle.textContent;
     thinking.querySelector(".bubble").innerHTML =
-      escapeHtml(result.answer) + renderSources(result.sources);
+      renderAnswer(result.answer) + renderSources(result.sources) + answerBy(result);
     if (!historyPanel.hidden) loadSessions();
+    if (result.saved_memory) loadMemory();
   } catch (err) {
     if (handleAuthError(err)) return;
-    thinking.querySelector(".bubble").textContent = "Something went wrong: " + err.message;
+    thinking.querySelector(".bubble").textContent = friendlyChatError(err);
   } finally {
     typing = false;
     sendBtn.disabled = false;
@@ -584,7 +764,10 @@ async function openSession(id) {
     currentSessionId = id;
     messages.innerHTML = "";
     for (const m of msgs) {
-      addMessage(m.role === "user" ? "user" : "bot", escapeHtml(m.content));
+      addMessage(
+        m.role === "user" ? "user" : "bot",
+        m.role === "user" ? escapeHtml(m.content) : renderAnswer(m.content)
+      );
     }
     const meta = document.querySelector(`.session-item[data-id="${id}"]`);
     chatTitle.textContent = meta ? meta.querySelector(".session-title").textContent : "Conversation";
@@ -627,9 +810,11 @@ document.querySelectorAll(".tab").forEach((tab) => {
     tab.setAttribute("aria-selected", "true");
     docsPanel.hidden = tab.dataset.tab !== "docs";
     historyPanel.hidden = tab.dataset.tab !== "history";
+    memoryPanel.hidden = tab.dataset.tab !== "memory";
     settingsPanel.hidden = tab.dataset.tab !== "settings";
     if (tab.dataset.tab === "settings") loadSettings();
     if (tab.dataset.tab === "history") loadSessions();
+    if (tab.dataset.tab === "memory") loadMemory();
   });
 });
 
@@ -735,6 +920,89 @@ async function saveSettings() {
     saveBtn.disabled = false;
   }
 }
+
+/* ---------- Memory ---------- */
+let memoriesState = [];
+
+async function loadMemory() {
+  try {
+    memoriesState = await api.memories();
+    renderMemory();
+  } catch (err) {
+    if (handleAuthError(err)) return;
+    memoryList.innerHTML = '<li class="empty">Could not load memories.</li>';
+  }
+}
+
+function renderMemory() {
+  memoryCount.hidden = memoriesState.length === 0;
+  memoryCount.textContent = memoriesState.length;
+  clearMemoriesBtn.hidden = memoriesState.length === 0;
+  memoryList.innerHTML = "";
+  if (!memoriesState.length) {
+    memoryList.innerHTML =
+      '<li class="empty">No memories yet. Say “remember that …” in chat to add one.</li>';
+    return;
+  }
+  for (const m of memoriesState) {
+    const li = document.createElement("li");
+    li.className = "memory-item";
+    const span = document.createElement("span");
+    span.className = "memory-text";
+    span.textContent = m.memory;
+    span.title = m.memory;
+    const btn = document.createElement("button");
+    btn.className = "icon-btn memory-del";
+    btn.type = "button";
+    btn.title = "Delete memory";
+    btn.setAttribute("aria-label", "Delete memory");
+    btn.innerHTML =
+      '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>';
+    btn.addEventListener("click", async () => {
+      try {
+        await api.removeMemory(m.id);
+        await loadMemory();
+      } catch (err) {
+        if (handleAuthError(err)) return;
+        toast("Could not delete memory", "err");
+      }
+    });
+    li.append(span, btn);
+    memoryList.appendChild(li);
+  }
+}
+
+memoryAddForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = memoryInput.value.trim();
+  if (!text) return;
+  const btn = memoryAddForm.querySelector("button[type=submit]");
+  btn.disabled = true;
+  try {
+    await api.addMemory(text);
+    memoryInput.value = "";
+    await loadMemory();
+    toast("Memory saved", "ok");
+  } catch (err) {
+    if (handleAuthError(err)) return;
+    toast(err.message, "err");
+  } finally {
+    btn.disabled = false;
+    memoryInput.focus();
+  }
+});
+
+clearMemoriesBtn.addEventListener("click", async () => {
+  if (!confirm("Clear all memories?")) return;
+  try {
+    await api.clearMemories();
+    await loadMemory();
+    toast("All memories cleared", "ok");
+  } catch (err) {
+    if (handleAuthError(err)) return;
+    toast("Could not clear memories", "err");
+  }
+});
 
 /* ---------- Init ---------- */
 async function initApp() {

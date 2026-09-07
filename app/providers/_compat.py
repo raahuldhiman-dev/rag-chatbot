@@ -37,12 +37,15 @@ class OpenAICompatibleProvider(LLMProvider):
         history: Optional[list[dict]] = None,
         max_history_turns: int = 6,
     ) -> str:
-        if not self.client:
-            raise RuntimeError(f"{self.display_name} API key is not configured")
         parts = build_prompt_parts(question, chunks, history, max_history_turns)
         messages = [{"role": "system", "content": parts["system"]}]
         messages.extend(parts["history"])
         messages.append({"role": "user", "content": parts["user"]})
+        return self.complete_freeform(messages)
+
+    def complete_freeform(self, messages: list[dict]) -> str:
+        if not self.client:
+            raise RuntimeError(f"{self.display_name} API key is not configured")
         response = self.client.chat.completions.create(
             model=self.model,
             messages=messages,

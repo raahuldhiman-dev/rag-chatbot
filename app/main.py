@@ -1,4 +1,5 @@
 import os
+from contextlib import asynccontextmanager
 
 import chromadb
 from fastapi import FastAPI, Request
@@ -6,12 +7,26 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from .api import auth, chat, documents, sessions, settings
+from .api import auth, chat, documents, memory, sessions, settings
 from .config import settings as app_settings
+from .core.migrations import run_migrations
 
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 
-app = FastAPI(title="RAG Chatbot", version=APP_VERSION)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        run_migrations()
+    except Exception:
+        # Migrations must never prevent startup; log and continue.
+        from .core.migrations import logger
+
+        logger.exception("Startup migrations failed")
+    yield
+
+
+app = FastAPI(title="RAG Chatbot", version=APP_VERSION, lifespan=lifespan)
 
 app.add_middleware(
     SessionMiddleware,
@@ -47,6 +62,7 @@ async def security_headers(request: Request, call_next) -> Response:
 app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(chat.router)
+app.include_router(memory.router)
 app.include_router(sessions.router)
 app.include_router(settings.router)
 

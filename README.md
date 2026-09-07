@@ -11,6 +11,19 @@ Multi-tenant Retrieval-Augmented Generation (RAG) document Q&A chatbot. Sign in 
 - Token-aware chunking with overlap (`tiktoken`)
 - Semantic retrieval over a per-user ChromaDB collection
 - Grounded answers with inline source citations
+- Auto-suggested starter questions: right after upload, the LLM analyzes the
+  document and proposes contextual questions to seed the chat with
+- Automatic provider failover: when a provider hits its free-tier quota (429),
+  the app instantly retries your other configured providers and keeps chatting
+- Local transformer embeddings (free + offline): documents and memories are
+  embedded on-device with the ONNX MiniLM model — no API key and no embedding
+  quota needed (one-time auto re-embed on startup if a collection was ever built
+  with a different model)
+- Long-term memory: say "remember that …" in chat and the assistant stores the
+  fact, injects relevant memories into later answers, and lets you manage /
+  clear them from the sidebar
+- Conversation summaries: long chats are rolled into a compact running summary,
+  so the assistant keeps context after the history window shrinks
 - Conversation history with session management (list / open / delete)
 - Web UI (login, chat, document manager, history, settings) served by FastAPI
 - Pluggable LLM providers: OpenAI, Google Gemini, Anthropic Claude, xAI Grok, Groq (Llama), Ollama (local)
@@ -53,8 +66,8 @@ If you change `.env` (e.g., add OAuth keys), restart with `docker compose up -d`
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | — | Google OAuth. Redirect URI: `http://<host>/auth/callback/google` |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | — | GitHub OAuth. Callback URL: `http://<host>/auth/callback/github` |
 | `OAUTH_REDIRECT_BASE` | auto-detect | Base URL used to build OAuth callbacks (set to `http://localhost:8000` or your public URL). |
-| `OPENAI_API_KEY` | — | Optional service-level key used to embed documents for all tenants. Falls back to each user's own OpenAI key. |
-| `EMBEDDING_MODEL` | `text-embedding-3-small` | Embeddings model |
+| `OPENAI_API_KEY` | — | Legacy service-level OpenAI key (encrypted at rest). No longer used for embeddings — documents and memories are embedded locally. |
+| `EMBEDDING_MODEL` | `text-embedding-3-small` | Legacy; embeddings now always use the bundled local MiniLM transformer (384-dim). |
 | `DATABASE_URL` | `sqlite:///./data/app.db` | SQLAlchemy database URL |
 | `CHROMA_PATH` | `data/chroma` | Vector store directory |
 | `UPLOADS_DIR` | `data/uploads` | Uploaded files directory |
@@ -78,13 +91,17 @@ OAuth requires a public (or localhost) callback registered in each provider's co
 | `GET` | `/auth/callback/{provider}` | OAuth callback |
 | `POST` | `/auth/logout` | End session |
 | `GET` | `/auth/me` | Current user |
-| `POST` | `/documents` | Upload a document (multipart `file`, auth required) |
+| `POST` | `/documents` | Upload a document (multipart `file`, auth required). Returns `suggested_questions` (LLM-analyzed starter prompts) when a provider is configured. |
 | `GET` | `/documents` | List your documents |
 | `DELETE` | `/documents/{doc_id}` | Delete a document |
 | `POST` | `/chat` | Ask `{question, session_id?}` → grounded answer + sources |
 | `GET` | `/chat/sessions` | List your conversations |
 | `GET` | `/chat/sessions/{id}/messages` | Messages in a conversation |
 | `DELETE` | `/chat/sessions/{id}` | Delete a conversation |
+| `GET` | `/memory` | List your long-term memories |
+| `POST` | `/memory` | Add a memory (`{memory}`) — same as saying "remember that …" in chat |
+| `DELETE` | `/memory/{id}` | Delete one memory |
+| `DELETE` | `/memory` | Clear all memories |
 | `GET` | `/settings` | Your provider / models / temperature (no keys) |
 | `PUT` | `/settings` | Update `{llm_provider?, models?, api_keys?, temperature?}` |
 

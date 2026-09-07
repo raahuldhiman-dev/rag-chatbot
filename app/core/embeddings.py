@@ -1,41 +1,34 @@
+"""Local transformer embeddings.
+
+Uses Chroma's default ONNX MiniLM model (all-MiniLM-L6-v2, 384 dims) for every
+tenant. The model is downloaded once on first use and cached locally; after
+that embeddings are free, offline-friendly, and never touch a paid API or quota.
+"""
+
 import logging
 
 from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 
 logger = logging.getLogger("ragchat.embeddings")
 
+EMBEDDING_DIM = 384
+DEFAULT_EMBEDDING_DIM = EMBEDDING_DIM
 
-class OpenAIEmbedder:
-    """Call OpenAI embeddings through the current (v1+) SDK.
+_local = None
 
-    We intentionally do NOT use chromadb's OpenAIEmbeddingFunction: it detects
-    the API era via `openai.__version__.startswith("1.")`, so with openai>=2.0
-    it falls back to the removed v0 API (`openai.Embedding`) and raises
-    APIRemovedInV1. Calling the SDK directly works on both openai 1.x and 2.x.
+
+def _get_local() -> DefaultEmbeddingFunction:
+    global _local
+    if _local is None:
+        logger.info("Initializing local transformer embedding model (384-d)")
+        _local = DefaultEmbeddingFunction()
+    return _local
+
+
+def build_embedding_function(api_key: str = "", model: str = ""):
+    """Return the local transformer embedding function.
+
+    `api_key`/`model` are accepted for backwards compatibility and ignored:
+    embeddings are always local and free.
     """
-
-    def __init__(self, api_key: str, model: str):
-        from openai import OpenAI
-
-        self._client = OpenAI(api_key=api_key)
-        self._model = model
-
-    def __call__(self, texts: list[str]) -> list[list[float]]:
-        cleaned = [t.replace("\n", " ") for t in texts]
-        resp = self._client.embeddings.create(input=cleaned, model=self._model)
-        return [d.embedding for d in resp.data]
-
-
-def build_embedding_function(api_key: str, model: str):
-    """Return an embedding function for document indexing/querying.
-
-    - If a real API key is available (service-level or the user's), use
-      OpenAI embeddings (best retrieval quality).
-    - Otherwise fall back to Chroma's local ONNX MiniLM model so uploads and
-      chat still work without any paid key. The model is downloaded once on
-      first use (needs outbound internet) and cached locally.
-    """
-    key = (api_key or "").strip()
-    if key:
-        return OpenAIEmbedder(api_key=key, model=model)
-    return DefaultEmbeddingFunction()
+    return _get_local()

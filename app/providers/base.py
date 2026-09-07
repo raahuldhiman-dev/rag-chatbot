@@ -19,3 +19,9 @@ class LLMProvider:
         max_history_turns: int = 6,
     ) -> str:
         raise NotImplementedError
+
+    def complete_freeform(
+        self,
+        messages: list[dict],
+    ) -> str:
+        raise NotImplementedError

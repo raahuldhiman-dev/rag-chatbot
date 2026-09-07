@@ -5,9 +5,9 @@ from sqlalchemy.orm import Session
 
 from .config import settings
 from .core.embeddings import build_embedding_function
+from .core.failover import build_llm_for_user
 from .core.vectorstore import VectorStore
 from .db import SessionLocal, User
-from .providers import build_provider
 from .providers.base import LLMProvider
 from .services import settings_service
 
@@ -31,26 +31,11 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     return user
 
 
-def _embedding_key_for(user_id: int) -> str:
-    if settings.openai_api_key:
-        return settings.openai_api_key
-    db = SessionLocal()
-    try:
-        us = settings_service.get_or_create_settings(db, user_id)
-        if not us.openai_key_enc:
-            return ""
-        from .crypto import decrypt_secret
-
-        return decrypt_secret(us.openai_key_enc)
-    finally:
-        db.close()
-
-
 @lru_cache
 def get_vectorstore(user_id: int) -> VectorStore:
     return VectorStore(
         settings.chroma_path,
-        build_embedding_function(_embedding_key_for(user_id), settings.embedding_model),
+        build_embedding_function(),
         collection=f"documents_{user_id}",
     )
 
@@ -59,15 +44,9 @@ def get_llm(user_id: int):
     db = SessionLocal()
     try:
         us = settings_service.get_or_create_settings(db, user_id)
-        cfg = settings_service.provider_config(us)
     finally:
         db.close()
-    return build_provider(
-        cfg["name"],
-        api_key=cfg["api_key"],
-        model=cfg["model"],
-        temperature=cfg["temperature"],
-    )
+    return build_llm_for_user(us)
 
 
 def invalidate_caches(user_id: int) -> None:
