@@ -11,7 +11,7 @@ from .api import auth, chat, documents, memory, sessions, settings
 from .config import settings as app_settings
 from .core.migrations import run_migrations
 
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.2.1"
 
 
 @asynccontextmanager
@@ -56,6 +56,12 @@ async def security_headers(request: Request, call_next) -> Response:
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Content-Security-Policy"] = _CSP
+    # The UI is plain static files with no content hashes. Make browsers
+    # revalidate them on every load so a redeploy is picked up immediately
+    # (ETag keeps this cheap) instead of serving a stale app.js/styles.css.
+    path = request.url.path
+    if request.method == "GET" and (path == "/" or path.endswith((".js", ".css", ".html"))):
+        response.headers["Cache-Control"] = "no-cache"
     return response
 
 

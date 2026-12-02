@@ -48,7 +48,6 @@ class VectorStore:
             result = self._collection.get(include=["embeddings"], limit=1)
         except Exception:
             return None
-        result = self._collection.get(include=["embeddings"], limit=1)
         emb = result.get("embeddings")
         if emb is not None and len(emb):
             self._dim = len(emb[0])

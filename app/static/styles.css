@@ -67,6 +67,8 @@
 [hidden] { display: none !important; }
 
 html, body { height: 100%; }
+body { height: 100dvh; overflow: hidden; }
+#app { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 body {
   margin: 0;
@@ -177,8 +179,10 @@ h1, h2, h3 { font-family: var(--font-display); }
 .layout {
   flex: 1;
   display: grid;
-  grid-template-columns: 320px 1fr;
+  grid-template-columns: 320px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
+  overflow: hidden;
 }
 
 .sidebar {
@@ -210,6 +214,10 @@ h1, h2, h3 { font-family: var(--font-display); }
   cursor: pointer;
   transition: var(--transition);
 }
+.tab { min-width: 0; white-space: nowrap; }
+/* Only the active tab shows its label; the rest are icon-only so all four fit. */
+.tab:not(.active) { flex: 0 0 auto; padding-inline: 12px; }
+.tab:not(.active) .tab-label { display: none; }
 .tab:hover { color: var(--text); }
 .tab.active {
   background: linear-gradient(135deg, var(--accent), var(--accent-2));
@@ -424,11 +432,13 @@ h1, h2, h3 { font-family: var(--font-display); }
 .settings-msg.err { color: var(--err); }
 
 /* ---------- Chat panel ---------- */
-.chat-panel { display: flex; flex-direction: column; min-height: 0; background: transparent; }
+.chat-panel { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: transparent; }
 
 .messages {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 24px 22px;
   display: flex;
   flex-direction: column;
@@ -496,7 +506,8 @@ h1, h2, h3 { font-family: var(--font-display); }
 .bot-avatar { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; box-shadow: 0 4px 12px var(--glow); }
 .user-avatar { background: var(--surface-3); color: var(--text-2); border: 1px solid var(--border); text-transform: uppercase; }
 
-.msg-body { max-width: min(72%, 760px); display: flex; flex-direction: column; }
+.message { min-width: 0; }
+.msg-body { max-width: min(85%, 860px); min-width: 0; display: flex; flex-direction: column; }
 .message.user .msg-body { align-items: flex-end; }
 
 .bubble {
@@ -505,8 +516,11 @@ h1, h2, h3 { font-family: var(--font-display); }
   font-size: 14px;
   line-height: 1.6;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   word-break: break-word;
 }
+/* Bot answers are rendered to HTML (paragraphs, lists), so no pre-wrap. */
+.message.bot .bubble { white-space: normal; }
 .message.user .bubble {
   background: linear-gradient(135deg, var(--accent), var(--accent-2));
   color: #fff;
@@ -918,15 +932,53 @@ h1, h2, h3 { font-family: var(--font-display); }
 }
 
 /* ---------- Responsive ---------- */
+.sidebar-toggle { display: none; }
+.sidebar-backdrop { display: none; }
+
 @media (max-width: 900px) {
-  .layout { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-  .sidebar {
-    border-right: none;
-    border-bottom: 1px solid var(--border);
-    max-height: 34vh;
-    overflow-y: auto;
-  }
-  .messages { padding: 18px 14px; }
-  .composer { padding: 12px 14px 6px; }
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .sidebar-toggle { display: inline-flex; }
+  .topbar { padding: 10px 12px; }
+  .brand { min-width: 0; }
   .tagline { display: none; }
+
+  /* Sidebar becomes a slide-in drawer so the chat gets the full screen. */
+  .sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 50;
+    width: min(340px, 88vw);
+    max-height: none;
+    border-right: 1px solid var(--border);
+    border-bottom: none;
+    background: var(--bg);
+    transform: translateX(-102%);
+    transition: transform 0.25s ease;
+    padding-top: calc(16px + env(safe-area-inset-top, 0px));
+  }
+  .layout.sidebar-open .sidebar { transform: translateX(0); box-shadow: var(--shadow-lg); }
+  .layout.sidebar-open .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgba(0, 0, 0, 0.45);
+  }
+  .messages { padding: 16px 12px; }
+  .composer { padding: 10px 12px 6px; }
+  .msg-body { max-width: 94%; }
+}
+
+@media (max-width: 520px) {
+  .bubble { font-size: 14px; padding: 10px 12px; }
+  .avatar { display: none; }
+  .composer-hint { font-size: 10.5px; padding: 0 12px 8px; }
+  .chat-header { padding-left: 12px; padding-right: 12px; }
+}
+
+.sidebar-toggle {
+  align-items: center;
+  justify-content: center;
 }

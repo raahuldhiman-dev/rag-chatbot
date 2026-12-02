@@ -1018,3 +1018,22 @@ async function initApp() {
 }
 
 boot();
+
+
+/* ---------- Mobile sidebar drawer ---------- */
+(function () {
+  const layout = document.getElementById("layout");
+  const toggle = document.getElementById("sidebarToggle");
+  const backdrop = document.getElementById("sidebarBackdrop");
+  if (!layout || !toggle) return;
+  const setOpen = (open) => {
+    layout.classList.toggle("sidebar-open", open);
+    toggle.setAttribute("aria-expanded", String(open));
+  };
+  toggle.addEventListener("click", () => setOpen(!layout.classList.contains("sidebar-open")));
+  if (backdrop) backdrop.addEventListener("click", () => setOpen(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") setOpen(false);
+  });
+  window.matchMedia("(min-width: 901px)").addEventListener("change", () => setOpen(false));
+})();
